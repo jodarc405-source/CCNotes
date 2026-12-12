@@ -288,8 +288,22 @@ let panY = 0;
 
 function atualizarTransformFolha() {
     if (!paperWrapper) return;
-    paperWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${currentZoomScale})`;
-    paperWrapper.style.transformOrigin = 'center top';
+    const scaledW = Math.round(A4_WIDTH * currentZoomScale);
+    const scaledH = Math.round(A4_HEIGHT * currentZoomScale);
+    paperWrapper.style.width = `${scaledW}px`;
+    paperWrapper.style.height = `${scaledH}px`;
+    paperWrapper.style.transform = `translate(${panX}px, ${panY}px)`;
+    paperWrapper.style.transformOrigin = 'top left';
+    if (paper) {
+        paper.style.width = `${scaledW}px`;
+        paper.style.height = `${scaledH}px`;
+    }
+    if (placedBlocksContainer) {
+        placedBlocksContainer.style.width = `${A4_WIDTH}px`;
+        placedBlocksContainer.style.height = `${A4_HEIGHT}px`;
+        placedBlocksContainer.style.transform = `scale(${currentZoomScale})`;
+        placedBlocksContainer.style.transformOrigin = 'top left';
+    }
 }
 
 function aplicarZoom(smoothScale = null) {
@@ -1234,6 +1248,70 @@ paintCanvas.addEventListener('pointermove', (e) => {
 
 // Manipulação Global de Gestos Táteis (1 Dedo fora da folha = Pan / 2 Dedos = Pinch-to-Zoom e Pan)
 const workspaceElement = document.getElementById('workspace');
+// Zoom Tátil Nativo (TouchEvent 2 Dedos = Pinch-to-Zoom + Pan, 100% Fiável em Chromebook)
+let nativePinchActive = false;
+let nativePinchDist0 = 0;
+let nativePinchZoom0 = 1.0;
+let nativePinchLastMid = null;
+
+if (workspaceElement) {
+    workspaceElement.addEventListener('touchstart', (e) => {
+        if (isPenDrawing) return;
+        if (e.touches && e.touches.length === 2) {
+            e.preventDefault();
+            cancelTouchAndPalm();
+            nativePinchActive = true;
+            const t0 = e.touches[0], t1 = e.touches[1];
+            nativePinchDist0 = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            nativePinchZoom0 = currentZoomScale;
+            nativePinchLastMid = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+        }
+    }, { passive: false });
+
+    workspaceElement.addEventListener('touchmove', (e) => {
+        if (isPenDrawing) return;
+        if (nativePinchActive && e.touches && e.touches.length === 2) {
+            e.preventDefault();
+            const t0 = e.touches[0], t1 = e.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            const mid = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+
+            const oldScale = currentZoomScale;
+            let newScale = oldScale;
+            if (nativePinchDist0 > 10) {
+                newScale = Math.max(0.4, Math.min(3.5, nativePinchZoom0 * (dist / nativePinchDist0)));
+            }
+
+            if (newScale !== oldScale && paperWrapper) {
+                const rect = paperWrapper.getBoundingClientRect();
+                const k = newScale / oldScale;
+                panX += (mid.x - rect.left) * (1 - k);
+                panY += (mid.y - rect.top) * (1 - k);
+                currentZoomScale = newScale;
+            }
+
+            if (nativePinchLastMid) {
+                panX += (mid.x - nativePinchLastMid.x);
+                panY += (mid.y - nativePinchLastMid.y);
+            }
+            nativePinchLastMid = mid;
+            atualizarTransformFolha();
+            const txt = document.getElementById('zoom-level-text');
+            if (txt) txt.innerText = `${Math.round(currentZoomScale * 100)}%`;
+        }
+    }, { passive: false });
+
+    const endNativePinch = (e) => {
+        if (!e.touches || e.touches.length < 2) {
+            nativePinchActive = false;
+            nativePinchLastMid = null;
+            nativePinchDist0 = 0;
+        }
+    };
+    workspaceElement.addEventListener('touchend', endNativePinch, { passive: true });
+    workspaceElement.addEventListener('touchcancel', endNativePinch, { passive: true });
+}
+
 if (workspaceElement) {
     workspaceElement.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'touch') {
@@ -1271,6 +1349,7 @@ if (workspaceElement) {
 
 window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') {
+        if (nativePinchActive) return;
         if (!activeTouchMap.has(e.pointerId)) return;
         activeTouchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
