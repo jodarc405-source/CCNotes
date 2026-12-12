@@ -3565,6 +3565,207 @@ function ativarInteracaoTitulo(div) {
 }
 
 // --------------------------------------------------------
+// Tabelas Editáveis na Folha (.placed-table-block)
+// --------------------------------------------------------
+let selectedTableAccent = '#2563eb';
+
+function selectTableAccent(el, color) {
+    selectedTableAccent = color;
+    document.querySelectorAll('#table-dropdown .tbl-color-opt').forEach(s => s.classList.remove('active'));
+    if (el) el.classList.add('active');
+}
+
+function inserirTabelaNaFolha() {
+    const rows = Math.max(1, Math.min(20, parseInt(document.getElementById('tbl-rows-input')?.value || '4', 10)));
+    const cols = Math.max(1, Math.min(12, parseInt(document.getElementById('tbl-cols-input')?.value || '3', 10)));
+    const hasHeader = document.getElementById('tbl-header-chk')?.checked !== false;
+    const accent = selectedTableAccent || '#2563eb';
+
+    cadernoSalvarHistorico();
+    const width = Math.min(680, Math.max(260, cols * 130));
+    const offset = (document.querySelectorAll('.placed-table-block').length % 5) * 20;
+
+    let html = '<table>';
+    for (let r = 0; r < rows; r++) {
+        html += '<tr>';
+        for (let c = 0; c < cols; c++) {
+            if (r === 0 && hasHeader) {
+                html += `<th contenteditable="true" style="background:${accent};">Coluna ${c + 1}</th>`;
+            } else {
+                html += `<td contenteditable="true"></td>`;
+            }
+        }
+        html += '</tr>';
+    }
+    html += '</table>';
+
+    const tbl = restaurarTabelaBlock({
+        left: 60 + offset,
+        top: 120 + offset,
+        width: width,
+        accent: accent,
+        tableHtml: html
+    });
+
+    closeAllDropdowns();
+    setTool('select');
+    if (tbl) {
+        tbl.classList.add('selected');
+        const firstCell = tbl.querySelector('th, td');
+        if (firstCell) firstCell.focus();
+    }
+    salvarNoLocalStorage();
+}
+
+function restaurarTabelaBlock(t) {
+    const div = document.createElement('div');
+    div.className = 'placed-table-block';
+    div.style.left = (t.left ?? 60) + 'px';
+    div.style.top = (t.top ?? 120) + 'px';
+    div.style.width = (t.width ?? 420) + 'px';
+    div.dataset.accent = t.accent || '#2563eb';
+
+    div.innerHTML = `
+        <div class="table-controls-bar" onpointerdown="event.stopPropagation()">
+            <span class="table-drag-handle" title="Arrastar tabela">⠿ Tabela</span>
+            <button class="table-ctrl-btn" onclick="tabelaAddRow(this)" title="Adicionar linha">+L</button>
+            <button class="table-ctrl-btn" onclick="tabelaRemRow(this)" title="Remover última linha">-L</button>
+            <button class="table-ctrl-btn" onclick="tabelaAddCol(this)" title="Adicionar coluna">+C</button>
+            <button class="table-ctrl-btn" onclick="tabelaRemCol(this)" title="Remover última coluna">-C</button>
+            <button class="table-ctrl-btn" style="color:#f87171;" onclick="cadernoSalvarHistorico(); this.closest('.placed-table-block').remove(); salvarNoLocalStorage();" title="Remover tabela">✕</button>
+        </div>
+        <div class="table-body-wrap">${t.tableHtml || ''}</div>
+        <div class="table-resize-handle" title="Arrastar para redimensionar largura"></div>
+    `;
+
+    placedBlocksContainer.appendChild(div);
+
+    // Selecionar tabela ao clicar
+    div.addEventListener('pointerdown', (e) => {
+        if (currentTool === 'pen' || currentTool === 'pencil' || currentTool === 'highlighter' || currentTool === 'eraser') return;
+        document.querySelectorAll('.text-block, .circuit-placed-block, .placed-title-block, .placed-table-block').forEach(b => b.classList.remove('selected'));
+        div.classList.add('selected');
+        selectedElement = div;
+    });
+
+    // Arrastar pela alça superior
+    const dragHandle = div.querySelector('.table-drag-handle');
+    let isDragging = false, ox = 0, oy = 0;
+    if (dragHandle) {
+        dragHandle.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') return;
+            e.stopPropagation();
+            e.preventDefault();
+            cadernoSalvarHistorico();
+            isDragging = true;
+            const pos = getCoordinates(e);
+            ox = pos.x - (parseFloat(div.style.left) || 0);
+            oy = pos.y - (parseFloat(div.style.top) || 0);
+        });
+    }
+
+    // Redimensionar largura pela alça inferior direita
+    const resizeHandle = div.querySelector('.table-resize-handle');
+    let isResizing = false, startX = 0, startW = 0;
+    if (resizeHandle) {
+        resizeHandle.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') return;
+            e.stopPropagation();
+            e.preventDefault();
+            cadernoSalvarHistorico();
+            isResizing = true;
+            const pos = getCoordinates(e);
+            startX = pos.x;
+            startW = div.offsetWidth || 420;
+        });
+    }
+
+    window.addEventListener('pointermove', (e) => {
+        if (isDragging) {
+            const pos = getCoordinates(e);
+            div.style.left = Math.max(0, Math.min(A4_WIDTH - 120, pos.x - ox)) + 'px';
+            div.style.top = Math.max(0, Math.min(A4_HEIGHT - 40, pos.y - oy)) + 'px';
+        } else if (isResizing) {
+            const pos = getCoordinates(e);
+            const newW = Math.max(180, Math.min(A4_WIDTH - (parseFloat(div.style.left) || 0) - 10, startW + (pos.x - startX)));
+            div.style.width = Math.round(newW) + 'px';
+        }
+    });
+
+    window.addEventListener('pointerup', () => {
+        if (isDragging || isResizing) {
+            isDragging = false;
+            isResizing = false;
+            salvarNoLocalStorage();
+        }
+    });
+
+    const wrap = div.querySelector('.table-body-wrap');
+    if (wrap) {
+        wrap.addEventListener('input', () => {
+            salvarNoLocalStorage();
+        });
+    }
+    return div;
+}
+
+function tabelaAddRow(btn) {
+    const block = btn.closest('.placed-table-block');
+    const table = block?.querySelector('table');
+    if (!table || !table.rows.length) return;
+    cadernoSalvarHistorico();
+    const cols = table.rows[0].cells.length;
+    const newRow = table.insertRow(-1);
+    for (let c = 0; c < cols; c++) {
+        const cell = newRow.insertCell(-1);
+        cell.setAttribute('contenteditable', 'true');
+    }
+    salvarNoLocalStorage();
+}
+
+function tabelaRemRow(btn) {
+    const block = btn.closest('.placed-table-block');
+    const table = block?.querySelector('table');
+    if (!table || table.rows.length <= 1) return;
+    cadernoSalvarHistorico();
+    table.deleteRow(-1);
+    salvarNoLocalStorage();
+}
+
+function tabelaAddCol(btn) {
+    const block = btn.closest('.placed-table-block');
+    const table = block?.querySelector('table');
+    if (!table || !table.rows.length) return;
+    cadernoSalvarHistorico();
+    const accent = block.dataset.accent || '#2563eb';
+    for (let r = 0; r < table.rows.length; r++) {
+        const row = table.rows[r];
+        if (r === 0 && row.cells[0]?.tagName === 'TH') {
+            const th = document.createElement('th');
+            th.setAttribute('contenteditable', 'true');
+            th.style.background = accent;
+            th.innerText = `Coluna ${row.cells.length + 1}`;
+            row.appendChild(th);
+        } else {
+            const cell = row.insertCell(-1);
+            cell.setAttribute('contenteditable', 'true');
+        }
+    }
+    salvarNoLocalStorage();
+}
+
+function tabelaRemCol(btn) {
+    const block = btn.closest('.placed-table-block');
+    const table = block?.querySelector('table');
+    if (!table || !table.rows.length || table.rows[0].cells.length <= 1) return;
+    cadernoSalvarHistorico();
+    for (let r = 0; r < table.rows.length; r++) {
+        table.rows[r].deleteCell(-1);
+    }
+    salvarNoLocalStorage();
+}
+
+// --------------------------------------------------------
 // Menus e Ferramentas (Toolbar do Mignotes)
 // --------------------------------------------------------
 function setTool(tool) {
@@ -3585,7 +3786,7 @@ function setTool(tool) {
     document.body.classList.toggle('tool-is-drawing', tool === 'pen' || tool === 'pencil' || tool === 'highlighter' || tool === 'eraser');
 
     if (tool !== 'select') {
-        document.querySelectorAll('.text-block, .circuit-placed-block, .placed-title-block, .placed-postit, .placed-page-marker, .placed-label-card, .placed-template-block').forEach(b => b.classList.remove('selected'));
+        document.querySelectorAll('.text-block, .circuit-placed-block, .placed-title-block, .placed-postit, .placed-page-marker, .placed-label-card, .placed-template-block, .placed-table-block').forEach(b => b.classList.remove('selected'));
         selectedElement = null;
         selectedShapeStroke = null;
         redrawStrokes();
@@ -4609,6 +4810,18 @@ function guardarEstadoAtual() {
         });
     });
 
+    const tables = [];
+    document.querySelectorAll('.placed-table-block').forEach(tb => {
+        const wrap = tb.querySelector('.table-body-wrap');
+        tables.push({
+            left: parseFloat(tb.style.left) || 0,
+            top: parseFloat(tb.style.top) || 0,
+            width: parseFloat(tb.style.width) || tb.offsetWidth || 420,
+            accent: tb.dataset.accent || '#2563eb',
+            tableHtml: wrap ? wrap.innerHTML : ''
+        });
+    });
+
     tabData.pages[pIdx] = {
         strokes: JSON.parse(JSON.stringify(currentStrokes || [])),
         templateIdx: templateIdx ?? 0,
@@ -4618,7 +4831,8 @@ function guardarEstadoAtual() {
         postits: postits,
         markers: markers,
         labels: labels,
-        templates: templates
+        templates: templates,
+        tables: tables
     };
 }
 
@@ -4637,7 +4851,7 @@ function carregarPagina(cad, tab, pageIdx = 0, guardarAnterior = true) {
     const page = tabData.pages[pageIdx];
 
     // Limpar elementos visuais da folha anterior
-    document.querySelectorAll('.text-block, .circuit-placed-block, .placed-title-block, .placed-postit, .placed-page-marker, .placed-label-card, .placed-template-block').forEach(b => b.remove());
+    document.querySelectorAll('.text-block, .circuit-placed-block, .placed-title-block, .placed-postit, .placed-page-marker, .placed-label-card, .placed-template-block, .placed-table-block').forEach(b => b.remove());
 
     templateIdx = page.templateIdx ?? 0;
     currentStrokes = JSON.parse(JSON.stringify(page.strokes || []));
@@ -4655,6 +4869,7 @@ function carregarPagina(cad, tab, pageIdx = 0, guardarAnterior = true) {
     (page.markers || []).forEach(m => restaurarMarcadorPagina(m));
     (page.labels || []).forEach(l => restaurarEtiquetaCard(l));
     (page.templates || []).forEach(t => restaurarTemplateBlock(t));
+    (page.tables || []).forEach(t => restaurarTabelaBlock(t));
 
     renderBackground();
     redrawStrokes();
