@@ -13,6 +13,14 @@ if (window.lucide) {
 // --------------------------------------------------------
 const A4_WIDTH = 794;
 const A4_HEIGHT = 1123;
+const CANVAS_DPR = 3; // Resolução interna 3x (2382 x 3369 px) para escrita ultra-nítida mesmo com zoom
+
+function configurarCanvasAltaDefinicao(canvas, ctx) {
+    if (!canvas || !ctx) return;
+    canvas.width = A4_WIDTH * CANVAS_DPR;
+    canvas.height = A4_HEIGHT * CANVAS_DPR;
+    ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+}
 
 const templateCanvas = document.getElementById('templateCanvas');
 const templateCtx = templateCanvas.getContext('2d');
@@ -22,6 +30,11 @@ const paintCanvas = document.getElementById('paintCanvas');
 const paintCtx = paintCanvas.getContext('2d');
 const previewCanvas = document.getElementById('previewCanvas');
 const previewCtx = previewCanvas.getContext('2d');
+
+configurarCanvasAltaDefinicao(templateCanvas, templateCtx);
+configurarCanvasAltaDefinicao(highlighterCanvas, highlighterCtx);
+configurarCanvasAltaDefinicao(paintCanvas, paintCtx);
+configurarCanvasAltaDefinicao(previewCanvas, previewCtx);
 
 const paperWrapper = document.getElementById('paperWrapper');
 const paper = document.getElementById('paper');
@@ -162,8 +175,8 @@ function getCoordinates(e) {
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
     const pressure = e.pressure && e.pressure > 0 ? e.pressure : 0.5;
 
-    const scaleX = paintCanvas.width / rect.width;
-    const scaleY = paintCanvas.height / rect.height;
+    const scaleX = A4_WIDTH / rect.width;
+    const scaleY = A4_HEIGHT / rect.height;
 
     return {
         x: (clientX - rect.left) * scaleX,
@@ -177,46 +190,46 @@ function getCoordinates(e) {
 // --------------------------------------------------------
 function renderBackground() {
     const mode = TEMPLATES[templateIdx];
-    templateCtx.clearRect(0, 0, templateCanvas.width, templateCanvas.height);
+    templateCtx.clearRect(0, 0, A4_WIDTH, A4_HEIGHT);
     templateCtx.save();
 
     if (mode === 'grid_5mm') {
         templateCtx.strokeStyle = '#e2e8f0';
         templateCtx.lineWidth = 1;
         const step = 20;
-        for (let x = 0; x <= templateCanvas.width; x += step) {
+        for (let x = 0; x <= A4_WIDTH; x += step) {
             templateCtx.beginPath();
             templateCtx.moveTo(x + 0.5, 0);
-            templateCtx.lineTo(x + 0.5, templateCanvas.height);
+            templateCtx.lineTo(x + 0.5, A4_HEIGHT);
             templateCtx.stroke();
         }
-        for (let y = 0; y <= templateCanvas.height; y += step) {
+        for (let y = 0; y <= A4_HEIGHT; y += step) {
             templateCtx.beginPath();
             templateCtx.moveTo(0, y + 0.5);
-            templateCtx.lineTo(templateCanvas.width, y + 0.5);
+            templateCtx.lineTo(A4_WIDTH, y + 0.5);
             templateCtx.stroke();
         }
     } else if (mode === 'lines_margin') {
         templateCtx.strokeStyle = '#cbd5e1';
         templateCtx.lineWidth = 1;
         const step = 28;
-        for (let y = 60; y < templateCanvas.height; y += step) {
+        for (let y = 60; y < A4_HEIGHT; y += step) {
             templateCtx.beginPath();
             templateCtx.moveTo(0, y + 0.5);
-            templateCtx.lineTo(templateCanvas.width, y + 0.5);
+            templateCtx.lineTo(A4_WIDTH, y + 0.5);
             templateCtx.stroke();
         }
         templateCtx.strokeStyle = '#f87171';
         templateCtx.lineWidth = 1.4;
         templateCtx.beginPath();
         templateCtx.moveTo(70.5, 0);
-        templateCtx.lineTo(70.5, templateCanvas.height);
+        templateCtx.lineTo(70.5, A4_HEIGHT);
         templateCtx.stroke();
     } else if (mode === 'dots') {
         templateCtx.fillStyle = '#94a3b8';
         const step = 20;
-        for (let x = 20; x < templateCanvas.width; x += step) {
-            for (let y = 20; y < templateCanvas.height; y += step) {
+        for (let x = 20; x < A4_WIDTH; x += step) {
+            for (let y = 20; y < A4_HEIGHT; y += step) {
                 templateCtx.beginPath();
                 templateCtx.arc(x, y, 1.2, 0, Math.PI * 2);
                 templateCtx.fill();
@@ -226,30 +239,30 @@ function renderBackground() {
         // Papel Milimétrico Técnico de Engenharia (Milimétrico fino 5px e maior 25px)
         templateCtx.strokeStyle = '#fed7aa';
         templateCtx.lineWidth = 0.5;
-        for (let x = 0; x <= templateCanvas.width; x += 5) {
+        for (let x = 0; x <= A4_WIDTH; x += 5) {
             templateCtx.beginPath();
             templateCtx.moveTo(x + 0.5, 0);
-            templateCtx.lineTo(x + 0.5, templateCanvas.height);
+            templateCtx.lineTo(x + 0.5, A4_HEIGHT);
             templateCtx.stroke();
         }
-        for (let y = 0; y <= templateCanvas.height; y += 5) {
+        for (let y = 0; y <= A4_HEIGHT; y += 5) {
             templateCtx.beginPath();
             templateCtx.moveTo(0, y + 0.5);
-            templateCtx.lineTo(templateCanvas.width, y + 0.5);
+            templateCtx.lineTo(A4_WIDTH, y + 0.5);
             templateCtx.stroke();
         }
         templateCtx.strokeStyle = '#f97316';
         templateCtx.lineWidth = 1;
-        for (let x = 0; x <= templateCanvas.width; x += 25) {
+        for (let x = 0; x <= A4_WIDTH; x += 25) {
             templateCtx.beginPath();
             templateCtx.moveTo(x + 0.5, 0);
-            templateCtx.lineTo(x + 0.5, templateCanvas.height);
+            templateCtx.lineTo(x + 0.5, A4_HEIGHT);
             templateCtx.stroke();
         }
-        for (let y = 0; y <= templateCanvas.height; y += 25) {
+        for (let y = 0; y <= A4_HEIGHT; y += 25) {
             templateCtx.beginPath();
             templateCtx.moveTo(0, y + 0.5);
-            templateCtx.lineTo(templateCanvas.width, y + 0.5);
+            templateCtx.lineTo(A4_WIDTH, y + 0.5);
             templateCtx.stroke();
         }
     }
@@ -839,16 +852,20 @@ paintCanvas.addEventListener('pointerdown', (e) => {
         } catch(err) {}
         e.preventDefault();
     } else if (e.pointerType === 'touch') {
-        // Se a caneta stylus estiver próxima (hover), a escrever ou tiver tocado recentemente: descarta a palma a 100%!
-        if (isPenDrawing || (Date.now() - lastPenInteractionTime < 600) || (Date.now() - lastPenHoverTime < 800)) {
-            e.preventDefault();
-            return;
-        }
+        e.stopPropagation(); // Evita duplicar o mesmo toque no workspaceElement
+        e.preventDefault();
 
-        // Rejeitar toques com grande área de contacto (pegada típica de palma da mão repousada no ecrã)
-        if ((e.width && e.width > 24) || (e.height && e.height > 24)) {
-            e.preventDefault();
-            return;
+        // Se a caneta stylus estiver ativamente a desenhar, rejeita qualquer toque
+        if (isPenDrawing) return;
+
+        // Rejeição de palma quando ainda não há nenhum toque ativo (hover recente ou contacto largo de palma)
+        if (activeTouchMap.size === 0) {
+            if ((Date.now() - lastPenInteractionTime < 450) || (Date.now() - lastPenHoverTime < 600)) {
+                return;
+            }
+            if ((e.width && e.width > 26) || (e.height && e.height > 26)) {
+                return;
+            }
         }
 
         activeTouchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1220,8 +1237,11 @@ const workspaceElement = document.getElementById('workspace');
 if (workspaceElement) {
     workspaceElement.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'touch') {
-            if (isPenDrawing || (Date.now() - lastPenInteractionTime < 600) || (Date.now() - lastPenHoverTime < 800)) return;
-            if ((e.width && e.width > 24) || (e.height && e.height > 24)) return;
+            if (isPenDrawing) return;
+            if (activeTouchMap.size === 0) {
+                if ((Date.now() - lastPenInteractionTime < 450) || (Date.now() - lastPenHoverTime < 600)) return;
+                if ((e.width && e.width > 26) || (e.height && e.height > 26)) return;
+            }
             activeTouchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (e.target === workspaceElement) {
                 if (activeTouchMap.size === 1) {
@@ -1234,6 +1254,12 @@ if (workspaceElement) {
                     fingerHoldTimer = null;
                 }
                 pendingFingerTouch = null;
+                if (isFingerErasing) {
+                    isFingerErasing = false;
+                    activeFingerPointerId = null;
+                    lastFingerCoord = null;
+                    esconderApagadorQuadro();
+                }
                 const pts = Array.from(activeTouchMap.values());
                 touchPinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 touchPinchZoom0 = currentZoomScale;
@@ -1248,8 +1274,55 @@ window.addEventListener('pointermove', (e) => {
         if (!activeTouchMap.has(e.pointerId)) return;
         activeTouchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-        // Rejeição total de palma se a caneta stylus estiver próxima (hover), ativa ou escreveu recentemente
-        if (isPenDrawing || (Date.now() - lastPenInteractionTime < 600) || (Date.now() - lastPenHoverTime < 800)) {
+        if (isPenDrawing) return;
+
+        // 2 Dedos: Pinch-to-zoom contínuo ancorado no ponto médio entre os dedos + Pan livre
+        if (activeTouchMap.size >= 2) {
+            if (fingerHoldTimer) {
+                clearTimeout(fingerHoldTimer);
+                fingerHoldTimer = null;
+            }
+            pendingFingerTouch = null;
+            if (isFingerErasing) {
+                isFingerErasing = false;
+                activeFingerPointerId = null;
+                lastFingerCoord = null;
+                esconderApagadorQuadro();
+            }
+            const pts = Array.from(activeTouchMap.values());
+            const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            const currentMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+            const oldScale = currentZoomScale;
+            let newScale = oldScale;
+            if (touchPinchDist0 > 10) {
+                const scaleFactor = currentDist / touchPinchDist0;
+                newScale = Math.max(0.4, Math.min(3.5, touchPinchZoom0 * scaleFactor));
+            }
+
+            if (newScale !== oldScale && paperWrapper) {
+                const rect = paperWrapper.getBoundingClientRect();
+                const originX = rect.left + rect.width / 2;
+                const originY = rect.top;
+                const k = newScale / oldScale;
+                panX += (currentMid.x - originX) * (1 - k);
+                panY += (currentMid.y - originY) * (1 - k);
+                currentZoomScale = newScale;
+            }
+
+            if (touchLastMid) {
+                panX += (currentMid.x - touchLastMid.x);
+                panY += (currentMid.y - touchLastMid.y);
+            }
+            touchLastMid = currentMid;
+            atualizarTransformFolha();
+            const txt = document.getElementById('zoom-level-text');
+            if (txt) txt.innerText = `${Math.round(currentZoomScale * 100)}%`;
+            return;
+        }
+
+        // Rejeição de palma para toque único se a caneta estiver próxima/ativa
+        if ((Date.now() - lastPenInteractionTime < 450) || (Date.now() - lastPenHoverTime < 600)) {
             return;
         }
 
@@ -1258,7 +1331,7 @@ window.addEventListener('pointermove', (e) => {
             pendingFingerTouch.clientX = e.clientX;
             pendingFingerTouch.clientY = e.clientY;
             const movedDist = Math.hypot(e.clientX - pendingFingerTouch.startX, e.clientY - pendingFingerTouch.startY);
-            if (movedDist > 12 && (!e.width || e.width <= 24) && (!e.height || e.height <= 24)) {
+            if (movedDist > 12 && (!e.width || e.width <= 26) && (!e.height || e.height <= 26)) {
                 if (fingerHoldTimer) {
                     clearTimeout(fingerHoldTimer);
                     fingerHoldTimer = null;
@@ -1295,40 +1368,6 @@ window.addEventListener('pointermove', (e) => {
             atualizarTransformFolha();
             touchLastMid = { x: currentPt.x, y: currentPt.y };
             return;
-        }
-
-        // 2 Dedos: Pinch-to-zoom contínuo e Pan da folha
-        if (activeTouchMap.size >= 2) {
-            if (fingerHoldTimer) {
-                clearTimeout(fingerHoldTimer);
-                fingerHoldTimer = null;
-            }
-            pendingFingerTouch = null;
-            if (isFingerErasing) {
-                isFingerErasing = false;
-                activeFingerPointerId = null;
-                lastFingerCoord = null;
-                esconderApagadorQuadro();
-            }
-            const pts = Array.from(activeTouchMap.values());
-            const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-            const currentMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-
-            if (touchPinchDist0 > 0) {
-                const scaleFactor = currentDist / touchPinchDist0;
-                currentZoomScale = Math.max(0.4, Math.min(3.0, touchPinchZoom0 * scaleFactor));
-            }
-
-            if (touchLastMid) {
-                const dx = currentMid.x - touchLastMid.x;
-                const dy = currentMid.y - touchLastMid.y;
-                panX += dx;
-                panY += dy;
-            }
-            touchLastMid = currentMid;
-            atualizarTransformFolha();
-            const txt = document.getElementById('zoom-level-text');
-            if (txt) txt.innerText = `${Math.round(currentZoomScale * 100)}%`;
         }
     }
 });
@@ -3911,8 +3950,8 @@ function segmentIntersectsAABB(x0, y0, x1, y1, minX, maxX, minY, maxY) {
 // Borracha em Quadrado Tracejado (Estilo App Squid - Tamanho ajustável e apaga tudo por onde passa)
 function eraseBox(px, py, boxW = null, boxH = null, prevCoord = null) {
     const rect = paintCanvas.getBoundingClientRect();
-    const scaleX = paintCanvas.width / (rect.width || 1);
-    const scaleY = paintCanvas.height / (rect.height || 1);
+    const scaleX = A4_WIDTH / (rect.width || 1);
+    const scaleY = A4_HEIGHT / (rect.height || 1);
     
     // Dimensão real do quadrado ajustável projetada no canvas
     const actualW = (boxW !== null ? boxW : eraserBoxSize * scaleX);

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'ccnotes-chromebook-v5.7';
+const CACHE_NAME = 'ccnotes-chromebook-v5.8';
 const ASSETS = [
   './',
   'index.html',
-  'style.css?v=5.7',
-  'app.js?v=5.7',
+  'style.css?v=5.8',
+  'app.js?v=5.8',
   'manifest.json',
   'icon.svg',
   'icon-192.png',

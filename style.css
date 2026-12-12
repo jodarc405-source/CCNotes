@@ -615,7 +615,6 @@ header {
 .paper-wrapper {
     position: relative;
     transform-origin: top center;
-    transition: transform 0.15s ease-out;
 }
 
 .a4-paper {
