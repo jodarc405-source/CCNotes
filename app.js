@@ -50,6 +50,7 @@ function setPressureSensitivity(enabled) {
     document.querySelectorAll('.chk-pressure-input').forEach(chk => {
         chk.checked = isPressureEnabled;
     });
+    if (typeof renderPenStrokePreview === 'function') renderPenStrokePreview();
 }
 
 let isDrawing = false; esconderApagadorQuadro();
@@ -989,8 +990,8 @@ paintCanvas.addEventListener('pointerdown', (e) => {
         } else if (isPencil) {
             initialWidth = Math.max(0.8, currentSize * 0.75 * (isPressureEnabled && raw.pressure > 0 && e.pointerType !== 'mouse' ? (0.45 + raw.pressure * 1.1) : 1));
         } else {
-            // Caneta Estilo Squid: ponta inicial bem fina para conicidade natural
-            initialWidth = Math.max(0.5, currentSize * 0.25);
+            // Caneta Estilo Squid: ponta inicial fina se Pressão estiver ativa, ou uniforme se desativada
+            initialWidth = isPressureEnabled ? Math.max(0.4, currentSize * 0.14) : currentSize;
         }
 
         const stroke = {
@@ -1113,24 +1114,28 @@ paintCanvas.addEventListener('pointermove', (e) => {
                     targetWidth = Math.max(0.8, activeStroke.size * 0.75);
                 }
             } else {
-                // Caneta Caligráfica Estilo App Squid (Entrada fina, corpo expressivo, saída fina)
-                let baseTarget;
-                if (isPressureEnabled && raw.pressure > 0 && raw.pressure !== 0.5 && e.pointerType === 'pen') {
-                    baseTarget = Math.max(0.8, activeStroke.size * (0.30 + Math.pow(raw.pressure, 1.15) * 1.35));
-                } else {
-                    const dt = Math.max(1, Date.now() - (prevPt.time || Date.now()));
-                    const speed = dist / dt; // pixels por milissegundo
-                    const speedFactor = 0.45 + (0.85 / (1.0 + Math.pow(speed * 0.85, 2)));
-                    baseTarget = Math.max(0.8, activeStroke.size * speedFactor);
-                }
+                // Caneta Caligráfica Estilo App Squid (Início fino, corpo expressivo, fim fino)
+                if (isPressureEnabled) {
+                    let baseTarget;
+                    if (raw.pressure > 0 && raw.pressure !== 0.5 && e.pointerType === 'pen') {
+                        baseTarget = Math.max(0.5, activeStroke.size * (0.16 + Math.pow(raw.pressure, 1.3) * 1.45));
+                    } else {
+                        const dt = Math.max(1, Date.now() - (prevPt.time || Date.now()));
+                        const speed = dist / dt; // pixels por milissegundo
+                        const speedFactor = 0.25 + (1.15 / (1.0 + Math.pow(speed * 0.9, 1.8)));
+                        baseTarget = Math.max(0.5, activeStroke.size * speedFactor);
+                    }
 
-                // Rampa de entrada fina (Start Taper) nos primeiros 22px do traço
-                const startTaper = 0.25 + 0.75 * smoothstep(0, 22, activeStroke.arcLength);
-                targetWidth = baseTarget * startTaper;
+                    // Rampa de entrada fina (Start Taper) nos primeiros 16px do traço
+                    const startTaper = 0.14 + 0.86 * smoothstep(0, 16, activeStroke.arcLength);
+                    targetWidth = baseTarget * startTaper;
+                } else {
+                    targetWidth = activeStroke.size;
+                }
             }
 
             // Suavização exponencial para evitar degraus na espessura
-            const ptWidth = Math.max(0.5, (prevPt.width * 0.55) + (targetWidth * 0.45));
+            const ptWidth = Math.max(0.4, (prevPt.width * 0.50) + (targetWidth * 0.50));
 
             const newPt = { x: raw.x, y: raw.y, pressure: raw.pressure, width: ptWidth, time: Date.now() };
             lastSeg.push(newPt);
@@ -1428,17 +1433,18 @@ window.addEventListener('pointerup', (e) => {
                     targetCtx.fill();
                     targetCtx.restore();
                 } else if (lastSeg && lastSeg.length >= 2) {
-                    // Rampa de saída fina (End Taper) estilo App Squid nos últimos 24px do traço
-                    if (activeStroke.tool === 'pen' && lastSeg.length >= 4) {
+                    // Rampa de saída fina adaptativa (End Taper) estilo App Squid no final do traço
+                    if (isPressureEnabled && activeStroke.tool === 'pen' && lastSeg.length >= 3) {
+                        const totalLen = activeStroke.arcLength || 40;
+                        const taperLen = Math.min(34, Math.max(12, totalLen * 0.42));
                         let tailDist = 0;
-                        const taperLen = 24;
                         for (let k = lastSeg.length - 1; k >= 0; k--) {
                             if (k < lastSeg.length - 1) {
                                 tailDist += Math.hypot(lastSeg[k + 1].x - lastSeg[k].x, lastSeg[k + 1].y - lastSeg[k].y);
                             }
                             if (tailDist > taperLen) break;
-                            const endFactor = 0.20 + 0.80 * smoothstep(0, taperLen, tailDist);
-                            lastSeg[k].width = Math.max(0.5, (lastSeg[k].width || activeStroke.size) * endFactor);
+                            const endFactor = 0.14 + 0.86 * smoothstep(0, taperLen, tailDist);
+                            lastSeg[k].width = Math.max(0.4, (lastSeg[k].width || activeStroke.size) * endFactor);
                         }
                         redrawStrokes();
                     } else if (lastSeg.length >= 3) {
@@ -3810,6 +3816,47 @@ function updateColorPreviews(color) {
 
     document.getElementById('quick-color-picker').value = color;
     document.getElementById('pen-color-picker').value = color;
+    renderPenStrokePreview();
+}
+
+function renderPenStrokePreview() {
+    const canvas = document.getElementById('pen-stroke-preview');
+    if (!canvas) return;
+    const pctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    pctx.clearRect(0, 0, w, h);
+
+    const steps = 40;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const x = 12 + t * (w - 24);
+        const y = h / 2 - Math.sin(t * Math.PI * 1.65) * 9;
+        let width = currentSize;
+        if (isPressureEnabled) {
+            // Curva idêntica à pré-visualização do Squid: entrada fina, corpo cheio na 1ª metade, cauda fina contínua
+            const startRamp = smoothstep(0, 0.16, t);
+            const endRamp = smoothstep(1.0, 0.28, t);
+            const profile = Math.max(0.12, startRamp * endRamp * 1.35);
+            width = Math.max(0.6, Math.min(20, currentSize * profile));
+        } else {
+            width = Math.max(1, Math.min(20, currentSize));
+        }
+        pts.push({ x, y, width });
+    }
+
+    pctx.save();
+    pctx.strokeStyle = currentColor === '#000000' ? '#f8fafc' : currentColor;
+    pctx.lineCap = 'round';
+    pctx.lineJoin = 'round';
+    for (let i = 0; i < pts.length - 1; i++) {
+        pctx.lineWidth = (pts[i].width + pts[i + 1].width) / 2;
+        pctx.beginPath();
+        pctx.moveTo(pts[i].x, pts[i].y);
+        pctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+        pctx.stroke();
+    }
+    pctx.restore();
 }
 
 function setSize(size) {
@@ -3823,6 +3870,7 @@ function setSize(size) {
     if (pLabel) pLabel.innerText = currentSize + 'px';
     if (pSlider) pSlider.value = currentSize;
     if (pDot) { pDot.style.width = Math.min(24, currentSize) + 'px'; pDot.style.height = Math.min(24, currentSize) + 'px'; }
+    renderPenStrokePreview();
 }
 
 function posicionarToolbarAoCentroDaFolha() {
