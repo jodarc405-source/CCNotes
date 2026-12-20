@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=5.9">
+    <link rel="stylesheet" href="style.css?v=6.0">
 </head>
 <body>
     <header>
@@ -49,6 +49,10 @@
                 <i data-lucide="grid"></i> <span class="btn-lbl">Fundo</span>
             </button>
             
+            <button class="btn-action btn-calculator" onclick="toggleCalculatorModal()" id="btn-calculator" title="Calculadora Científica, Matemática, Ohm, Potências e Kirchhoff">
+                <i data-lucide="calculator"></i> <span class="btn-lbl">Calc</span>
+            </button>
+
             <!-- Controlo de Zoom Calibrado (Sempre visível no formato vertical) -->
             <div class="zoom-controls-wrap" title="Controlo de Zoom">
                 <button class="zoom-btn" onclick="zoomDiminuir()" title="Diminuir Zoom (-20%)"><i data-lucide="minus"></i></button>
@@ -1352,7 +1356,261 @@
         </div>
     </div>
 
+    <!-- MODAL FLUTUANTE ARRASTÁVEL: Calculadora Científica & Engenharia Eletrónica -->
+    <div id="calculatorModal" class="calc-floating-modal" style="display:none;">
+        <div class="calc-header" id="calcDragHandle">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <i data-lucide="calculator" style="width:16px; height:16px; color:#38bdf8;"></i>
+                <span style="font-weight:700; font-size:13px; color:#f8fafc;">Calculadora CCNotes Pro</span>
+            </div>
+            <button class="calc-close-btn" onclick="toggleCalculatorModal()" title="Fechar">✕</button>
+        </div>
+
+        <div class="calc-tabs">
+            <button class="calc-tab-btn active" onclick="switchCalcTab('sci', this)">Científica</button>
+            <button class="calc-tab-btn" onclick="switchCalcTab('math', this)">Complexos</button>
+            <button class="calc-tab-btn" onclick="switchCalcTab('ohm', this)">Ohm & Pot.</button>
+            <button class="calc-tab-btn" onclick="switchCalcTab('kirchhoff', this)">Kirchhoff</button>
+        </div>
+
+        <!-- ABA 1: NORMAL & CIENTÍFICA -->
+        <div id="calc-tab-sci" class="calc-tab-panel active">
+            <div class="calc-display-box">
+                <div class="calc-history-line" id="calc-sci-history">&nbsp;</div>
+                <input type="text" id="calc-sci-input" class="calc-main-input" placeholder="0" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();calcSciEquals();}">
+                <div class="calc-result-preview" id="calc-sci-result">= 0</div>
+            </div>
+            <div class="calc-mode-bar">
+                <button id="btn-calc-angle" class="calc-pill-btn" onclick="toggleCalcAngleMode()">DEG</button>
+                <button class="calc-pill-btn" onclick="calcSciInsert('Ans')">Ans</button>
+                <button class="calc-pill-btn" onclick="calcCopyResult('sci')">📋 Copiar</button>
+                <button class="calc-pill-btn calc-pill-insert" onclick="calcInsertToSheet('sci')">📝 Na Folha</button>
+            </div>
+            <div class="calc-keypad-sci">
+                <button class="ck-fn" onclick="calcSciInsert('sin(')">sin</button>
+                <button class="ck-fn" onclick="calcSciInsert('cos(')">cos</button>
+                <button class="ck-fn" onclick="calcSciInsert('tan(')">tan</button>
+                <button class="ck-fn" onclick="calcSciInsert('log(')">log</button>
+                <button class="ck-fn" onclick="calcSciInsert('ln(')">ln</button>
+
+                <button class="ck-fn" onclick="calcSciInsert('asin(')">sin⁻¹</button>
+                <button class="ck-fn" onclick="calcSciInsert('acos(')">cos⁻¹</button>
+                <button class="ck-fn" onclick="calcSciInsert('atan(')">tan⁻¹</button>
+                <button class="ck-fn" onclick="calcSciInsert('^2')">x²</button>
+                <button class="ck-fn" onclick="calcSciInsert('^')">xʸ</button>
+
+                <button class="ck-fn" onclick="calcSciInsert('sqrt(')">√</button>
+                <button class="ck-fn" onclick="calcSciInsert('cbrt(')">³√</button>
+                <button class="ck-fn" onclick="calcSciInsert('pi')">π</button>
+                <button class="ck-fn" onclick="calcSciInsert('e')">e</button>
+                <button class="ck-fn" onclick="calcSciInsert('!')">n!</button>
+
+                <button class="ck-fn" onclick="calcSciInsert('(')">(</button>
+                <button class="ck-fn" onclick="calcSciInsert(')')">)</button>
+                <button class="ck-fn" onclick="calcSciInsert('%')">%</button>
+                <button class="ck-op-clear" onclick="calcSciBackspace()">DEL</button>
+                <button class="ck-op-clear" onclick="calcSciClear()">AC</button>
+
+                <button class="ck-num" onclick="calcSciInsert('7')">7</button>
+                <button class="ck-num" onclick="calcSciInsert('8')">8</button>
+                <button class="ck-num" onclick="calcSciInsert('9')">9</button>
+                <button class="ck-op" onclick="calcSciInsert('/')">÷</button>
+                <button class="ck-fn" onclick="calcSciInsert('1/(')">1/x</button>
+
+                <button class="ck-num" onclick="calcSciInsert('4')">4</button>
+                <button class="ck-num" onclick="calcSciInsert('5')">5</button>
+                <button class="ck-num" onclick="calcSciInsert('6')">6</button>
+                <button class="ck-op" onclick="calcSciInsert('*')">×</button>
+                <button class="ck-fn" onclick="calcSciInsert('abs(')">|x|</button>
+
+                <button class="ck-num" onclick="calcSciInsert('1')">1</button>
+                <button class="ck-num" onclick="calcSciInsert('2')">2</button>
+                <button class="ck-num" onclick="calcSciInsert('3')">3</button>
+                <button class="ck-op" onclick="calcSciInsert('-')">−</button>
+                <button class="ck-fn" onclick="calcSciInsert('10^(')">10ˣ</button>
+
+                <button class="ck-num" onclick="calcSciInsert('0')">0</button>
+                <button class="ck-num" onclick="calcSciInsert('.')">.</button>
+                <button class="ck-fn" onclick="calcSciInsert('e^(')">eˣ</button>
+                <button class="ck-op" onclick="calcSciInsert('+')">+</button>
+                <button class="ck-eq" onclick="calcSciEquals()">=</button>
+            </div>
+        </div>
+
+        <!-- ABA 2: MATEMÁTICA & NÚMEROS COMPLEXOS (CA) -->
+        <div id="calc-tab-math" class="calc-tab-panel">
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Conversor Retangular (a + jb) ↔ Polar (r ∠ θ°)</div>
+                <div class="calc-grid-2">
+                    <label>Real (a) <input type="number" step="any" id="cx-a" placeholder="Ex: 3"></label>
+                    <label>Imag. (b) <input type="number" step="any" id="cx-b" placeholder="Ex: 4"></label>
+                    <label>Módulo (r) <input type="number" step="any" id="cx-r" placeholder="Ex: 5"></label>
+                    <label>Ângulo (θ°) <input type="number" step="any" id="cx-ang" placeholder="Ex: 53.13"></label>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                    <button class="calc-btn-primary" onclick="calcRectToPolar()">a+jb → r∠θ</button>
+                    <button class="calc-btn-primary" onclick="calcPolarToRect()">r∠θ → a+jb</button>
+                </div>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Operações com Impedâncias Complexas (Z₁ e Z₂)</div>
+                <div class="calc-grid-4">
+                    <label>a₁ <input type="number" step="any" id="z1-a" value="10"></label>
+                    <label>jb₁ <input type="number" step="any" id="z1-b" value="0"></label>
+                    <label>a₂ <input type="number" step="any" id="z2-a" value="0"></label>
+                    <label>jb₂ <input type="number" step="any" id="z2-b" value="10"></label>
+                </div>
+                <div style="display:flex; gap:4px; margin-top:6px;">
+                    <button class="calc-btn-sec" onclick="calcComplexOp('+')">Z₁+Z₂</button>
+                    <button class="calc-btn-sec" onclick="calcComplexOp('-')">Z₁−Z₂</button>
+                    <button class="calc-btn-sec" onclick="calcComplexOp('*')">Z₁×Z₂</button>
+                    <button class="calc-btn-sec" onclick="calcComplexOp('/')">Z₁/Z₂</button>
+                    <button class="calc-btn-primary" onclick="calcComplexOp('||')">Z₁∥Z₂</button>
+                </div>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Equação 2.º Grau (ax² + bx + c = 0)</div>
+                <div class="calc-grid-3">
+                    <label>a <input type="number" step="any" id="quad-a" value="1"></label>
+                    <label>b <input type="number" step="any" id="quad-b" value="-5"></label>
+                    <label>c <input type="number" step="any" id="quad-c" value="6"></label>
+                </div>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveQuadratic()">Resolver Raízes</button>
+            </div>
+
+            <div class="calc-output-box" id="calc-math-output">Pronto para calcular.</div>
+            <div class="calc-footer-actions">
+                <button class="calc-pill-btn" onclick="calcCopyResult('math')">📋 Copiar</button>
+                <button class="calc-pill-btn calc-pill-insert" onclick="calcInsertToSheet('math')">📝 Inserir na Folha</button>
+            </div>
+        </div>
+
+        <!-- ABA 3: LEI DE OHM, POTÊNCIAS DC/AC & COMPONENTES -->
+        <div id="calc-tab-ohm" class="calc-tab-panel">
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Lei de Ohm & Potência DC (Preenche 2 valores)</div>
+                <div class="calc-ohm-row">
+                    <span>U (Tensão)</span>
+                    <input type="number" step="any" id="ohm-u" placeholder="Ex: 12">
+                    <select id="ohm-u-unit"><option value="1">V</option><option value="0.001">mV</option><option value="1000">kV</option></select>
+                </div>
+                <div class="calc-ohm-row">
+                    <span>I (Corrente)</span>
+                    <input type="number" step="any" id="ohm-i" placeholder="Ex: 2">
+                    <select id="ohm-i-unit"><option value="1">A</option><option value="0.001">mA</option><option value="0.000001">µA</option></select>
+                </div>
+                <div class="calc-ohm-row">
+                    <span>R (Resist.)</span>
+                    <input type="number" step="any" id="ohm-r" placeholder="Ex: 100">
+                    <select id="ohm-r-unit"><option value="1">Ω</option><option value="1000">kΩ</option><option value="1000000">MΩ</option></select>
+                </div>
+                <div class="calc-ohm-row">
+                    <span>P (Potência)</span>
+                    <input type="number" step="any" id="ohm-p" placeholder="Ex: 24">
+                    <select id="ohm-p-unit"><option value="1">W</option><option value="0.001">mW</option><option value="1000">kW</option></select>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                    <button class="calc-btn-primary" style="flex:1;" onclick="calcSolveOhmDC()">Calcular Restantes</button>
+                    <button class="calc-btn-sec" onclick="calcClearOhmDC()">Limpar</button>
+                </div>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Potência AC (P, Q, S, cos φ)</div>
+                <div class="calc-grid-3">
+                    <label>U (V) <input type="number" step="any" id="ac-u" value="230"></label>
+                    <label>I (A) <input type="number" step="any" id="ac-i" value="5"></label>
+                    <label>cos φ <input type="number" step="any" id="ac-pf" min="-1" max="1" value="0.85"></label>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; gap:6px;">
+                    <label style="font-size:11px; color:#cbd5e1; display:flex; align-items:center; gap:4px;">
+                        <input type="checkbox" id="ac-3ph"> Trifásico (√3)
+                    </label>
+                    <button class="calc-btn-primary" onclick="calcSolvePowerAC()">Calcular P, Q, S</button>
+                </div>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Reatâncias (XL, XC, Z, f₀) & Série / Paralelo</div>
+                <div class="calc-grid-4">
+                    <label>f (Hz) <input type="number" step="any" id="rlc-f" value="50"></label>
+                    <label>R (Ω) <input type="number" step="any" id="rlc-r" value="100"></label>
+                    <label>L (mH) <input type="number" step="any" id="rlc-l" value="100"></label>
+                    <label>C (µF) <input type="number" step="any" id="rlc-c" value="10"></label>
+                </div>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveRLC()">Calcular XL, XC, Z e f₀</button>
+                <div style="margin-top:8px; border-top:1px solid #334155; padding-top:6px;">
+                    <label style="font-size:11px; color:#94a3b8; display:block;">Lista R (Ω) separada por vírgula:
+                        <input type="text" id="res-list" placeholder="Ex: 100, 220, 470" style="width:100%; margin-top:3px; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:4px; padding:4px 6px; font-size:11px;">
+                    </label>
+                    <div style="display:flex; gap:6px; margin-top:5px;">
+                        <button class="calc-btn-sec" style="flex:1;" onclick="calcResistors('series')">R Série</button>
+                        <button class="calc-btn-sec" style="flex:1;" onclick="calcResistors('parallel')">R Paralelo</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="calc-output-box" id="calc-ohm-output">Preenche 2 grandezas ou seleciona um cálculo.</div>
+            <div class="calc-footer-actions">
+                <button class="calc-pill-btn" onclick="calcCopyResult('ohm')">📋 Copiar</button>
+                <button class="calc-pill-btn calc-pill-insert" onclick="calcInsertToSheet('ohm')">📝 Inserir na Folha</button>
+            </div>
+        </div>
+
+        <!-- ABA 4: LEIS DE KIRCHHOFF (KCL, KVL & MALHAS 2x2 / 3x3) -->
+        <div id="calc-tab-kirchhoff" class="calc-tab-panel">
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Lei dos Nós (KCL: ∑I entra = ∑I sai)</div>
+                <div class="calc-grid-2">
+                    <label>I que entram (A, vírgulas) <input type="text" id="kcl-in" placeholder="Ex: 5, 2.5"></label>
+                    <label>I que saem (A, vírgulas) <input type="text" id="kcl-out" placeholder="Ex: 3, 1.2"></label>
+                </div>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveKCL()">Calcular Incógnita Iₓ</button>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Lei das Malhas (KVL: ∑U = 0)</div>
+                <label style="font-size:11px; color:#94a3b8; display:block;">Tensões conhecidas na malha (+ fontes, - quedas, vírgulas):
+                    <input type="text" id="kvl-list" placeholder="Ex: 12, -4.5, -3.2" style="width:100%; margin-top:3px; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:4px; padding:4px 6px; font-size:11px;">
+                </label>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveKVL()">Calcular Tensão Incógnita Uₓ</button>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Solucionador de 2 Malhas (R₁₁I₁ − R₁₂I₂ = U₁)</div>
+                <div class="calc-grid-3">
+                    <label>R₁ (Ω) <input type="number" step="any" id="m2-r1" value="10"></label>
+                    <label>R₂ (Ω) <input type="number" step="any" id="m2-r2" value="20"></label>
+                    <label>R_comum (Ω) <input type="number" step="any" id="m2-rc" value="5"></label>
+                </div>
+                <div class="calc-grid-2" style="margin-top:4px;">
+                    <label>U_malha1 (V) <input type="number" step="any" id="m2-u1" value="12"></label>
+                    <label>U_malha2 (V) <input type="number" step="any" id="m2-u2" value="6"></label>
+                </div>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveMesh2()">Calcular I₁, I₂ e I_comum</button>
+            </div>
+
+            <div class="calc-eng-card">
+                <div class="calc-card-title">Sistema Linear 3×3 (3 Malhas ou 3 Nós)</div>
+                <div class="calc-matrix-3x3">
+                    <input type="number" step="any" id="m3-a11" value="15"><input type="number" step="any" id="m3-a12" value="-5"><input type="number" step="any" id="m3-a13" value="0"><input type="number" step="any" id="m3-b1" value="12">
+                    <input type="number" step="any" id="m3-a21" value="-5"><input type="number" step="any" id="m3-a22" value="20"><input type="number" step="any" id="m3-a23" value="-10"><input type="number" step="any" id="m3-b2" value="0">
+                    <input type="number" step="any" id="m3-a31" value="0"><input type="number" step="any" id="m3-a32" value="-10"><input type="number" step="any" id="m3-a33" value="25"><input type="number" step="any" id="m3-b3" value="-6">
+                </div>
+                <button class="calc-btn-primary" style="width:100%; margin-top:6px;" onclick="calcSolveLinear3x3()">Resolver Sistema (x₁, x₂, x₃)</button>
+            </div>
+
+            <div class="calc-output-box" id="calc-kirchhoff-output">Escolhe um cálculo de Kirchhoff acima.</div>
+            <div class="calc-footer-actions">
+                <button class="calc-pill-btn" onclick="calcCopyResult('kirchhoff')">📋 Copiar</button>
+                <button class="calc-pill-btn calc-pill-insert" onclick="calcInsertToSheet('kirchhoff')">📝 Inserir na Folha</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Script Principal com Cache Buster -->
-    <script src="app.js?v=5.9"></script>
+    <script src="app.js?v=6.0"></script>
 </body>
 </html>

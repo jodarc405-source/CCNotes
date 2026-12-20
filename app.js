@@ -8380,3 +8380,556 @@ function inserirHorarioDedicadoNaNota() {
     fecharVisualizadorHorario();
     alert("Horário inserido na folha de notas!");
 }
+
+// ========================================================
+// CALCULADORA CCNOTES PRO (Científica, Complexos, Ohm & Kirchhoff)
+// ========================================================
+let calcAngleMode = 'DEG'; // 'DEG' ou 'RAD'
+let calcLastAns = 0;
+
+function toggleCalculatorModal() {
+    const modal = document.getElementById('calculatorModal');
+    if (!modal) return;
+    const isHidden = modal.style.display === 'none' || !modal.style.display;
+    modal.style.display = isHidden ? 'flex' : 'none';
+    if (isHidden) {
+        if (window.lucide) lucide.createIcons();
+        initCalculatorDrag();
+    }
+}
+
+function switchCalcTab(tabId, btn) {
+    document.querySelectorAll('.calc-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.calc-tab-panel').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    const panel = document.getElementById(`calc-tab-${tabId}`);
+    if (panel) panel.classList.add('active');
+}
+
+let calcDragInitialized = false;
+function initCalculatorDrag() {
+    if (calcDragInitialized) return;
+    const modal = document.getElementById('calculatorModal');
+    const handle = document.getElementById('calcDragHandle');
+    if (!modal || !handle) return;
+    calcDragInitialized = true;
+
+    let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+    handle.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        const rect = modal.getBoundingClientRect();
+        modal.style.right = 'auto';
+        modal.style.left = rect.left + 'px';
+        modal.style.top = rect.top + 'px';
+        startX = e.clientX;
+        startY = e.clientY;
+        origLeft = rect.left;
+        origTop = rect.top;
+        handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const nx = Math.max(0, Math.min(window.innerWidth - 120, origLeft + (e.clientX - startX)));
+        const ny = Math.max(0, Math.min(window.innerHeight - 60, origTop + (e.clientY - startY)));
+        modal.style.left = nx + 'px';
+        modal.style.top = ny + 'px';
+    });
+    handle.addEventListener('pointerup', (e) => {
+        dragging = false;
+        try { handle.releasePointerCapture(e.pointerId); } catch(err) {}
+    });
+}
+
+function fmtNum(n, dec = 4) {
+    if (!Number.isFinite(n)) return 'Erro';
+    if (Math.abs(n) < 1e-12) return '0';
+    return Number(n.toPrecision(8)).toString();
+}
+
+function fmtEng(val, unit) {
+    if (!Number.isFinite(val)) return `Erro ${unit}`;
+    const abs = Math.abs(val);
+    if (abs === 0) return `0 ${unit}`;
+    if (abs >= 1e6) return `${fmtNum(val / 1e6)} M${unit}`;
+    if (abs >= 1e3) return `${fmtNum(val / 1e3)} k${unit}`;
+    if (abs < 1e-3) return `${fmtNum(val * 1e6)} µ${unit}`;
+    if (abs < 1) return `${fmtNum(val * 1e3)} m${unit}`;
+    return `${fmtNum(val)} ${unit}`;
+}
+
+function toggleCalcAngleMode() {
+    calcAngleMode = (calcAngleMode === 'DEG') ? 'RAD' : 'DEG';
+    const btn = document.getElementById('btn-calc-angle');
+    if (btn) btn.innerText = calcAngleMode;
+}
+
+function calcSciInsert(token) {
+    const inp = document.getElementById('calc-sci-input');
+    if (!inp) return;
+    const start = inp.selectionStart ?? inp.value.length;
+    const end = inp.selectionEnd ?? inp.value.length;
+    inp.value = inp.value.slice(0, start) + token + inp.value.slice(end);
+    const pos = start + token.length;
+    inp.setSelectionRange(pos, pos);
+    inp.focus();
+}
+
+function calcSciBackspace() {
+    const inp = document.getElementById('calc-sci-input');
+    if (!inp) return;
+    inp.value = inp.value.slice(0, -1);
+    inp.focus();
+}
+
+function calcSciClear() {
+    const inp = document.getElementById('calc-sci-input');
+    const prev = document.getElementById('calc-sci-result');
+    const hist = document.getElementById('calc-sci-history');
+    if (inp) inp.value = '';
+    if (prev) prev.innerText = '= 0';
+    if (hist) hist.innerHTML = '&nbsp;';
+}
+
+function calcFactorial(n) {
+    if (n < 0 || !Number.isInteger(n) || n > 170) throw new Error('Fatorial inválido');
+    let res = 1;
+    for (let i = 2; i <= n; i++) res *= i;
+    return res;
+}
+
+function calcEvaluateExpression(rawExpr, angleMode = 'DEG', ansVal = 0) {
+    let expr = String(rawExpr || '').trim();
+    if (!expr) return 0;
+
+    expr = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/π/g, 'pi');
+
+    const toRad = (x) => (angleMode === 'DEG' ? (x * Math.PI) / 180 : x);
+    const fromRad = (x) => (angleMode === 'DEG' ? (x * 180) / Math.PI : x);
+
+    // Tokenizador seguro para expressões matemáticas
+    const tokens = [];
+    let i = 0;
+    while (i < expr.length) {
+        const ch = expr[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (/[0-9.]/.test(ch)) {
+            let numStr = '';
+            while (i < expr.length && /[0-9.eE]/.test(expr[i])) {
+                if ((expr[i] === 'e' || expr[i] === 'E') && i + 1 < expr.length && (expr[i + 1] === '+' || expr[i + 1] === '-')) {
+                    numStr += expr[i] + expr[i + 1];
+                    i += 2;
+                } else if (expr[i] === 'e' || expr[i] === 'E') {
+                    // 'e' isolado ou seguido de algo não numérico é constante de Euler
+                    if (numStr.length > 0 && i + 1 < expr.length && /[0-9]/.test(expr[i + 1])) {
+                        numStr += expr[i];
+                        i++;
+                    } else {
+                        break;
+                    }
+                } else {
+                    numStr += expr[i];
+                    i++;
+                }
+            }
+            const val = parseFloat(numStr);
+            if (isNaN(val)) throw new Error('Número inválido');
+            tokens.push({ type: 'num', value: val });
+            continue;
+        }
+        if (/[a-zA-Z_]/.test(ch)) {
+            let id = '';
+            while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) { id += expr[i]; i++; }
+            const low = id.toLowerCase();
+            if (low === 'pi') tokens.push({ type: 'num', value: Math.PI });
+            else if (low === 'e') tokens.push({ type: 'num', value: Math.E });
+            else if (low === 'ans') tokens.push({ type: 'num', value: ansVal });
+            else tokens.push({ type: 'fn', value: low });
+            continue;
+        }
+        if ('+-*/^()%!'.includes(ch)) {
+            tokens.push({ type: 'op', value: ch });
+            i++;
+            continue;
+        }
+        throw new Error(`Caráter inválido: ${ch}`);
+    }
+
+    let pos = 0;
+    const peek = () => tokens[pos];
+    const consume = () => tokens[pos++];
+
+    function parseExpr() {
+        let left = parseTerm();
+        while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+            const op = consume().value;
+            const right = parseTerm();
+            left = (op === '+') ? left + right : left - right;
+        }
+        return left;
+    }
+
+    function parseTerm() {
+        let left = parsePower();
+        while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+            const op = consume().value;
+            const right = parsePower();
+            if (op === '/' && right === 0) throw new Error('Divisão por zero');
+            left = (op === '*') ? left * right : left / right;
+        }
+        return left;
+    }
+
+    function parsePower() {
+        let base = parseUnary();
+        if (peek() && peek().type === 'op' && peek().value === '^') {
+            consume();
+            const exp = parsePower();
+            base = Math.pow(base, exp);
+        }
+        return base;
+    }
+
+    function parseUnary() {
+        if (peek() && peek().type === 'op' && (peek().value === '-' || peek().value === '+')) {
+            const op = consume().value;
+            const val = parseUnary();
+            return op === '-' ? -val : val;
+        }
+        return parsePostfix();
+    }
+
+    function parsePostfix() {
+        let val = parsePrimary();
+        while (peek() && peek().type === 'op' && (peek().value === '!' || peek().value === '%')) {
+            const op = consume().value;
+            if (op === '!') val = calcFactorial(val);
+            else val = val / 100;
+        }
+        return val;
+    }
+
+    function parsePrimary() {
+        const t = peek();
+        if (!t) throw new Error('Expressão incompleta');
+        if (t.type === 'num') { consume(); return t.value; }
+        if (t.type === 'op' && t.value === '(') {
+            consume();
+            const val = parseExpr();
+            if (!peek() || peek().value !== ')') throw new Error('Falta fechar parêntese');
+            consume();
+            return val;
+        }
+        if (t.type === 'fn') {
+            const fn = consume().value;
+            if (!peek() || peek().value !== '(') throw new Error(`Falta '(' após ${fn}`);
+            consume();
+            const arg = parseExpr();
+            if (!peek() || peek().value !== ')') throw new Error(`Falta ')' após ${fn}`);
+            consume();
+            switch (fn) {
+                case 'sin': return Math.sin(toRad(arg));
+                case 'cos': return Math.cos(toRad(arg));
+                case 'tan': return Math.tan(toRad(arg));
+                case 'asin': return fromRad(Math.asin(arg));
+                case 'acos': return fromRad(Math.acos(arg));
+                case 'atan': return fromRad(Math.atan(arg));
+                case 'log': return Math.log10(arg);
+                case 'ln': return Math.log(arg);
+                case 'sqrt': return Math.sqrt(arg);
+                case 'cbrt': return Math.cbrt(arg);
+                case 'abs': return Math.abs(arg);
+                default: throw new Error(`Função desconhecida: ${fn}`);
+            }
+        }
+        throw new Error('Erro de sintaxe');
+    }
+
+    const result = parseExpr();
+    if (pos < tokens.length) throw new Error('Sintaxe inesperada');
+    return result;
+}
+
+function calcSciEquals() {
+    const inp = document.getElementById('calc-sci-input');
+    const resEl = document.getElementById('calc-sci-result');
+    const histEl = document.getElementById('calc-sci-history');
+    if (!inp || !resEl) return;
+    try {
+        const expr = inp.value;
+        const val = calcEvaluateExpression(expr, calcAngleMode, calcLastAns);
+        calcLastAns = val;
+        if (histEl) histEl.innerText = `${expr} =`;
+        resEl.innerText = `= ${fmtNum(val)}`;
+    } catch (err) {
+        resEl.innerText = `Erro: ${err.message}`;
+    }
+}
+
+// --- ABA 2: COMPLEXOS & MATEMÁTICA ---
+function calcRectToPolar() {
+    const a = parseFloat(document.getElementById('cx-a').value) || 0;
+    const b = parseFloat(document.getElementById('cx-b').value) || 0;
+    const r = Math.hypot(a, b);
+    const ang = (Math.atan2(b, a) * 180) / Math.PI;
+    document.getElementById('cx-r').value = fmtNum(r);
+    document.getElementById('cx-ang').value = fmtNum(ang);
+    document.getElementById('calc-math-output').innerText =
+        `Retangular: ${fmtNum(a)} ${b >= 0 ? '+' : '-'} j${fmtNum(Math.abs(b))}\nPolar: ${fmtNum(r)} ∠ ${fmtNum(ang)}°`;
+}
+
+function calcPolarToRect() {
+    const r = parseFloat(document.getElementById('cx-r').value) || 0;
+    const ang = parseFloat(document.getElementById('cx-ang').value) || 0;
+    const rad = (ang * Math.PI) / 180;
+    const a = r * Math.cos(rad);
+    const b = r * Math.sin(rad);
+    document.getElementById('cx-a').value = fmtNum(a);
+    document.getElementById('cx-b').value = fmtNum(b);
+    document.getElementById('calc-math-output').innerText =
+        `Polar: ${fmtNum(r)} ∠ ${fmtNum(ang)}°\nRetangular: ${fmtNum(a)} ${b >= 0 ? '+' : '-'} j${fmtNum(Math.abs(b))}`;
+}
+
+function calcComplexOp(op) {
+    const a1 = parseFloat(document.getElementById('z1-a').value) || 0;
+    const b1 = parseFloat(document.getElementById('z1-b').value) || 0;
+    const a2 = parseFloat(document.getElementById('z2-a').value) || 0;
+    const b2 = parseFloat(document.getElementById('z2-b').value) || 0;
+    let ar = 0, br = 0;
+
+    if (op === '+') { ar = a1 + a2; br = b1 + b2; }
+    else if (op === '-') { ar = a1 - a2; br = b1 - b2; }
+    else if (op === '*') { ar = a1 * a2 - b1 * b2; br = a1 * b2 + b1 * a2; }
+    else if (op === '/') {
+        const den = a2 * a2 + b2 * b2;
+        if (den === 0) { document.getElementById('calc-math-output').innerText = 'Erro: Divisão por Z₂ = 0'; return; }
+        ar = (a1 * a2 + b1 * b2) / den;
+        br = (b1 * a2 - a1 * b2) / den;
+    } else if (op === '||') {
+        const numA = a1 * a2 - b1 * b2;
+        const numB = a1 * b2 + b1 * a2;
+        const sumA = a1 + a2, sumB = b1 + b2;
+        const den = sumA * sumA + sumB * sumB;
+        if (den === 0) { document.getElementById('calc-math-output').innerText = 'Erro: Z₁ + Z₂ = 0'; return; }
+        ar = (numA * sumA + numB * sumB) / den;
+        br = (numB * sumA - numA * sumB) / den;
+    }
+    const r = Math.hypot(ar, br);
+    const ang = (Math.atan2(br, ar) * 180) / Math.PI;
+    document.getElementById('calc-math-output').innerText =
+        `Z₁ ${op} Z₂:\nRetangular = ${fmtNum(ar)} ${br >= 0 ? '+' : '-'} j${fmtNum(Math.abs(br))}\nPolar = ${fmtNum(r)} ∠ ${fmtNum(ang)}°`;
+}
+
+function calcSolveQuadratic() {
+    const a = parseFloat(document.getElementById('quad-a').value);
+    const b = parseFloat(document.getElementById('quad-b').value);
+    const c = parseFloat(document.getElementById('quad-c').value);
+    if (!a) { document.getElementById('calc-math-output').innerText = 'Erro: "a" deve ser ≠ 0'; return; }
+    const delta = b * b - 4 * a * c;
+    if (delta >= 0) {
+        const x1 = (-b + Math.sqrt(delta)) / (2 * a);
+        const x2 = (-b - Math.sqrt(delta)) / (2 * a);
+        document.getElementById('calc-math-output').innerText =
+            `Δ = ${fmtNum(delta)}\nx₁ = ${fmtNum(x1)}\nx₂ = ${fmtNum(x2)}`;
+    } else {
+        const re = -b / (2 * a);
+        const im = Math.sqrt(-delta) / (2 * a);
+        document.getElementById('calc-math-output').innerText =
+            `Δ = ${fmtNum(delta)} (Raízes Complexas)\nx₁ = ${fmtNum(re)} + j${fmtNum(im)}\nx₂ = ${fmtNum(re)} - j${fmtNum(im)}`;
+    }
+}
+
+// --- ABA 3: LEI DE OHM, POTÊNCIAS DC/AC & COMPONENTES ---
+function calcSolveOhmDC() {
+    const rawU = document.getElementById('ohm-u').value;
+    const rawI = document.getElementById('ohm-i').value;
+    const rawR = document.getElementById('ohm-r').value;
+    const rawP = document.getElementById('ohm-p').value;
+    const mU = parseFloat(document.getElementById('ohm-u-unit').value) || 1;
+    const mI = parseFloat(document.getElementById('ohm-i-unit').value) || 1;
+    const mR = parseFloat(document.getElementById('ohm-r-unit').value) || 1;
+    const mP = parseFloat(document.getElementById('ohm-p-unit').value) || 1;
+
+    let U = rawU !== '' ? parseFloat(rawU) * mU : null;
+    let I = rawI !== '' ? parseFloat(rawI) * mI : null;
+    let R = rawR !== '' ? parseFloat(rawR) * mR : null;
+    let P = rawP !== '' ? parseFloat(rawP) * mP : null;
+
+    const given = [U, I, R, P].filter(v => v !== null && !isNaN(v)).length;
+    if (given < 2) {
+        document.getElementById('calc-ohm-output').innerText = 'Introduz pelo menos 2 grandezas (ex: U e R).';
+        return;
+    }
+
+    if (U !== null && I !== null) { R = I !== 0 ? U / I : Infinity; P = U * I; }
+    else if (U !== null && R !== null) { I = R !== 0 ? U / R : Infinity; P = R !== 0 ? (U * U) / R : Infinity; }
+    else if (U !== null && P !== null) { I = U !== 0 ? P / U : Infinity; R = P !== 0 ? (U * U) / P : Infinity; }
+    else if (I !== null && R !== null) { U = R * I; P = R * I * I; }
+    else if (I !== null && P !== null) { U = I !== 0 ? P / I : Infinity; R = I !== 0 ? P / (I * I) : Infinity; }
+    else if (R !== null && P !== null) { U = Math.sqrt(Math.max(0, P * R)); I = R !== 0 ? Math.sqrt(Math.max(0, P / R)) : Infinity; }
+
+    document.getElementById('ohm-u').value = fmtNum(U / mU);
+    document.getElementById('ohm-i').value = fmtNum(I / mI);
+    document.getElementById('ohm-r').value = fmtNum(R / mR);
+    document.getElementById('ohm-p').value = fmtNum(P / mP);
+
+    document.getElementById('calc-ohm-output').innerText =
+        `Lei de Ohm & Potência DC:\nU = ${fmtEng(U, 'V')} | I = ${fmtEng(I, 'A')}\nR = ${fmtEng(R, 'Ω')} | P = ${fmtEng(P, 'W')}`;
+}
+
+function calcClearOhmDC() {
+    ['ohm-u', 'ohm-i', 'ohm-r', 'ohm-p'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    document.getElementById('calc-ohm-output').innerText = 'Campos limpos. Introduz 2 valores.';
+}
+
+function calcSolvePowerAC() {
+    const U = parseFloat(document.getElementById('ac-u').value) || 0;
+    const I = parseFloat(document.getElementById('ac-i').value) || 0;
+    const pf = Math.max(-1, Math.min(1, parseFloat(document.getElementById('ac-pf').value) || 0));
+    const is3Ph = document.getElementById('ac-3ph').checked;
+    const factor = is3Ph ? Math.sqrt(3) : 1;
+
+    const S = factor * U * I;
+    const P = S * pf;
+    const phi = Math.acos(Math.abs(pf));
+    const Q = S * Math.sin(phi);
+    const phiDeg = (phi * 180) / Math.PI;
+
+    document.getElementById('calc-ohm-output').innerText =
+        `Potência AC (${is3Ph ? 'Trifásica' : 'Monofásica'}):\nS = ${fmtEng(S, 'VA')} | P = ${fmtEng(P, 'W')}\nQ = ${fmtEng(Q, 'var')} | φ = ${fmtNum(phiDeg)}°`;
+}
+
+function calcSolveRLC() {
+    const f = parseFloat(document.getElementById('rlc-f').value) || 0;
+    const R = parseFloat(document.getElementById('rlc-r').value) || 0;
+    const L = (parseFloat(document.getElementById('rlc-l').value) || 0) * 1e-3;
+    const C = (parseFloat(document.getElementById('rlc-c').value) || 0) * 1e-6;
+
+    const XL = 2 * Math.PI * f * L;
+    const XC = (f > 0 && C > 0) ? 1 / (2 * Math.PI * f * C) : 0;
+    const X = XL - XC;
+    const Z = Math.hypot(R, X);
+    const ang = (Math.atan2(X, R) * 180) / Math.PI;
+    const f0 = (L > 0 && C > 0) ? 1 / (2 * Math.PI * Math.sqrt(L * C)) : 0;
+
+    document.getElementById('calc-ohm-output').innerText =
+        `RLC a ${fmtNum(f)} Hz:\nXL = ${fmtEng(XL, 'Ω')} | XC = ${fmtEng(XC, 'Ω')}\nZ = ${fmtEng(Z, 'Ω')} ∠ ${fmtNum(ang)}°\nf₀ (Ressonância) = ${fmtEng(f0, 'Hz')}`;
+}
+
+function calcResistors(mode) {
+    const raw = document.getElementById('res-list').value || '';
+    const vals = raw.split(/[,;\s]+/).map(Number).filter(n => !isNaN(n) && n > 0);
+    if (!vals.length) { document.getElementById('calc-ohm-output').innerText = 'Insere valores válidos separados por vírgula.'; return; }
+    let req = 0;
+    if (mode === 'series') {
+        req = vals.reduce((a, b) => a + b, 0);
+    } else {
+        req = 1 / vals.reduce((a, b) => a + (1 / b), 0);
+    }
+    document.getElementById('calc-ohm-output').innerText =
+        `Associação em ${mode === 'series' ? 'Série' : 'Paralelo'} (${vals.length} resistências):\nReq = ${fmtEng(req, 'Ω')}`;
+}
+
+// --- ABA 4: LEIS DE KIRCHHOFF (KCL, KVL & SISTEMAS LINEARES) ---
+function solveLinearSystem(A, b) {
+    const n = b.length;
+    const M = A.map((row, i) => [...row, b[i]]);
+    for (let col = 0; col < n; col++) {
+        let maxRow = col;
+        for (let r = col + 1; r < n; r++) {
+            if (Math.abs(M[r][col]) > Math.abs(M[maxRow][col])) maxRow = r;
+        }
+        [M[col], M[maxRow]] = [M[maxRow], M[col]];
+        if (Math.abs(M[col][col]) < 1e-12) throw new Error('Sistema singular (sem solução única)');
+        const pivot = M[col][col];
+        for (let j = col; j <= n; j++) M[col][j] /= pivot;
+        for (let r = 0; r < n; r++) {
+            if (r === col) continue;
+            const factor = M[r][col];
+            for (let j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+        }
+    }
+    return M.map(row => row[n]);
+}
+
+function calcSolveKCL() {
+    const parseList = (s) => (s || '').split(/[,;\s]+/).map(Number).filter(n => !isNaN(n));
+    const ins = parseList(document.getElementById('kcl-in').value);
+    const outs = parseList(document.getElementById('kcl-out').value);
+    const sumIn = ins.reduce((a, b) => a + b, 0);
+    const sumOut = outs.reduce((a, b) => a + b, 0);
+    const ix = sumIn - sumOut;
+    const dir = ix >= 0 ? 'a SAIR do nó' : 'a ENTRAR no nó';
+    document.getElementById('calc-kirchhoff-output').innerText =
+        `Lei dos Nós (KCL):\n∑I_entra = ${fmtNum(sumIn)} A | ∑I_sai = ${fmtNum(sumOut)} A\nIncógnita Iₓ = ${fmtNum(Math.abs(ix))} A (${dir})`;
+}
+
+function calcSolveKVL() {
+    const vals = (document.getElementById('kvl-list').value || '').split(/[,;\s]+/).map(Number).filter(n => !isNaN(n));
+    const sum = vals.reduce((a, b) => a + b, 0);
+    const ux = -sum;
+    document.getElementById('calc-kirchhoff-output').innerText =
+        `Lei das Malhas (KVL: ∑U = 0):\nSoma conhecida = ${fmtNum(sum)} V\nTensão incógnita Uₓ = ${fmtNum(ux)} V`;
+}
+
+function calcSolveMesh2() {
+    const r1 = parseFloat(document.getElementById('m2-r1').value) || 0;
+    const r2 = parseFloat(document.getElementById('m2-r2').value) || 0;
+    const rc = parseFloat(document.getElementById('m2-rc').value) || 0;
+    const u1 = parseFloat(document.getElementById('m2-u1').value) || 0;
+    const u2 = parseFloat(document.getElementById('m2-u2').value) || 0;
+    try {
+        const [i1, i2] = solveLinearSystem([[r1 + rc, -rc], [-rc, r2 + rc]], [u1, u2]);
+        const ic = i1 - i2;
+        document.getElementById('calc-kirchhoff-output').innerText =
+            `Análise de 2 Malhas:\nI₁ = ${fmtEng(i1, 'A')}\nI₂ = ${fmtEng(i2, 'A')}\nI_ramo_comum (I₁−I₂) = ${fmtEng(ic, 'A')}`;
+    } catch (err) {
+        document.getElementById('calc-kirchhoff-output').innerText = `Erro: ${err.message}`;
+    }
+}
+
+function calcSolveLinear3x3() {
+    const g = (id) => parseFloat(document.getElementById(id).value) || 0;
+    const A = [
+        [g('m3-a11'), g('m3-a12'), g('m3-a13')],
+        [g('m3-a21'), g('m3-a22'), g('m3-a23')],
+        [g('m3-a31'), g('m3-a32'), g('m3-a33')]
+    ];
+    const b = [g('m3-b1'), g('m3-b2'), g('m3-b3')];
+    try {
+        const [x1, x2, x3] = solveLinearSystem(A, b);
+        document.getElementById('calc-kirchhoff-output').innerText =
+            `Solução do Sistema 3×3:\nx₁ = ${fmtNum(x1)}\nx₂ = ${fmtNum(x2)}\nx₃ = ${fmtNum(x3)}`;
+    } catch (err) {
+        document.getElementById('calc-kirchhoff-output').innerText = `Erro: ${err.message}`;
+    }
+}
+
+function getCalcTabText(tab) {
+    if (tab === 'sci') {
+        const hist = document.getElementById('calc-sci-history')?.innerText?.trim() || '';
+        const res = document.getElementById('calc-sci-result')?.innerText?.trim() || '';
+        return `${hist} ${res}`.trim();
+    }
+    const map = { math: 'calc-math-output', ohm: 'calc-ohm-output', kirchhoff: 'calc-kirchhoff-output' };
+    return document.getElementById(map[tab])?.innerText?.trim() || '';
+}
+
+function calcCopyResult(tab) {
+    const txt = getCalcTabText(tab);
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt).catch(() => {});
+}
+
+function calcInsertToSheet(tab) {
+    const txt = getCalcTabText(tab);
+    if (!txt) return;
+    cadernoSalvarHistorico();
+    const offset = (document.querySelectorAll('.text-block').length % 6) * 18;
+    criarBlocoTexto(txt, 80 + offset, 120 + offset, 15, 0);
+    setTool('select');
+    salvarNoLocalStorage();
+}
