@@ -4129,9 +4129,11 @@ function updateColorPreviews(color) {
     const dot1 = document.getElementById('pen-preview-dot');
     const dot2 = document.getElementById('pencil-preview-dot');
     const dot3 = document.getElementById('high-preview-dot');
+    const dotQuick = document.getElementById('quick-color-dot');
     if (dot1) dot1.style.background = color;
     if (dot2) dot2.style.background = color;
     if (dot3) dot3.style.background = color;
+    if (dotQuick) dotQuick.style.background = color;
 
     document.getElementById('quick-color-picker').value = color;
     document.getElementById('pen-color-picker').value = color;

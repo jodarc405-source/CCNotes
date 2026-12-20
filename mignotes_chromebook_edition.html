@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=6.1">
+    <link rel="stylesheet" href="style.css?v=6.2">
 </head>
 <body>
     <header>
@@ -39,19 +39,25 @@
             <button class="btn-action btn-ccnotes" onclick="abrirCCnotesModal()" title="Desenhar Circuito Elétrico (CE)">
                 <i data-lucide="zap"></i> <span class="btn-lbl">CE</span>
             </button>
-            <button class="btn-action btn-convert-all" onclick="converterTodoTextoManuscrito()" title="OCR Folha: converter escrita manual em texto tipográfico">
-                <i data-lucide="type"></i> <span class="btn-lbl">OCR</span>
-            </button>
-            <button class="btn-action btn-ocr" id="btn-ocr" onclick="toggleOCRMode()" title="Circular com laço para converter">
-                <i data-lucide="sparkles"></i> <span class="btn-lbl">Laço</span>
-            </button>
-            <button class="btn-action btn-template" onclick="alternarTemplate()" id="btn-template" title="Alternar padrão de fundo da folha">
-                <i data-lucide="grid"></i> <span class="btn-lbl">Fundo</span>
-            </button>
-            
             <button class="btn-action btn-calculator" onclick="toggleCalculatorModal()" id="btn-calculator" title="Calculadora Científica, Matemática, Ohm, Potências e Kirchhoff">
                 <i data-lucide="calculator"></i> <span class="btn-lbl">Calc</span>
             </button>
+            <div class="tool-group" style="position:relative;">
+                <button class="btn-action btn-template" onclick="event.stopPropagation(); toggleDropdown('sheet-tools-dropdown')" title="OCR, Laço e Fundo da Folha">
+                    <i data-lucide="sparkles"></i> <span class="btn-lbl">Folha & OCR</span> <span style="font-size:9px; opacity:0.8;">▼</span>
+                </button>
+                <div id="sheet-tools-dropdown" class="dropdown-menu" style="min-width:210px;">
+                    <button class="dropdown-item" onclick="converterTodoTextoManuscrito(); closeAllDropdowns();">
+                        <i data-lucide="type"></i> OCR Folha (Texto)
+                    </button>
+                    <button class="dropdown-item" id="btn-ocr" onclick="toggleOCRMode(); closeAllDropdowns();">
+                        <i data-lucide="sparkles"></i> OCR Laço (Circular)
+                    </button>
+                    <button class="dropdown-item" id="btn-template" onclick="alternarTemplate(); closeAllDropdowns();">
+                        <i data-lucide="grid"></i> Folha: Lisa
+                    </button>
+                </div>
+            </div>
 
             <!-- Controlo de Zoom Calibrado (Sempre visível no formato vertical) -->
             <div class="zoom-controls-wrap" title="Controlo de Zoom">
@@ -213,17 +219,7 @@
                     </div>
                 </div>
 
-                <!-- Inserir Caixa de Texto e Ferramentas (Clique na folha onde quer inserir) -->
-                <button class="tool-btn" id="btn-text" onclick="setTool('text')" title="Inserir Caixa de Texto (Clique na folha onde quer inserir)">
-                    <i data-lucide="type"></i>
-                </button>
-
-                <!-- Ferramenta de Títulos & Cabeçalhos com Dropdown (Ponto 4) -->
-                <div class="tool-group">
-                    <button class="tool-btn" id="btn-title-tool" onclick="toggleDropdown('title-dropdown')" title="Títulos & Cabeçalhos (Escolher Letra, Fundo, Borda)">
-                        <i data-lucide="heading"></i>
-                        <span class="tool-arrow">▼</span>
-                    </button>
+                <div class="tool-group" style="position:relative;">
                     <div id="title-dropdown" class="dropdown-menu prop-panel title-prop-panel" style="min-width: 290px;">
                         <div class="prop-title" style="display:flex; justify-content:space-between; align-items:center;">
                             <span>TÍTULOS & CABEÇALHOS</span>
@@ -371,23 +367,33 @@
                     </div>
                 </div>
 
-                <!-- Botão de Fórmulas Automáticas e Símbolos (estilo Word) -->
-                <button class="tool-btn" id="btn-word-symbols" onclick="toggleWordSymbolsModal('mignotes')" title="Fórmulas Automáticas & Símbolos (Estilo Word)">
-                    <i data-lucide="sigma"></i>
-                </button>
-
-                <!-- Botão de Legendas Elétricas Predefinidas (I1➔, U1...) -->
-                <button class="tool-btn btn-preset-electrical" id="btn-circuit-preset-labels" onclick="toggleCircuitLabelsModal('mignotes')" title="Legendas Elétricas Predefinidas (I1➔, U1, R1, Nós...)">
-                    <i data-lucide="tag"></i>
-                    <span class="toolbar-badge-icon">I➔</span>
-                </button>
-
-                <!-- Botão e Dropdown: Criar Tabela Personalizada -->
+                <!-- Grupo Compacto: Inserir Elementos na Folha -->
                 <div class="tool-group">
-                    <button class="tool-btn" id="btn-table-menu" onclick="event.stopPropagation(); toggleDropdown('table-dropdown');" title="Inserir Tabela na Folha">
-                        <i data-lucide="table"></i>
+                    <button class="tool-btn tool-btn-labeled" id="btn-insert-group" onclick="event.stopPropagation(); toggleDropdown('insert-dropdown');" title="Inserir Texto, Título, Tabela, Símbolos ou Post-it">
+                        <i data-lucide="plus-square"></i>
+                        <span class="btn-lbl-sm">Inserir</span>
                         <span class="tool-arrow">▼</span>
                     </button>
+                    <div id="insert-dropdown" class="dropdown-menu" style="min-width:225px;">
+                        <button class="dropdown-item" id="btn-text" onclick="setTool('text'); closeAllDropdowns();">
+                            <i data-lucide="type"></i> Caixa de Texto
+                        </button>
+                        <button class="dropdown-item" id="btn-title-tool" onclick="event.stopPropagation(); toggleDropdown('title-dropdown');">
+                            <i data-lucide="heading"></i> Título & Cabeçalho...
+                        </button>
+                        <button class="dropdown-item" id="btn-table-menu" onclick="event.stopPropagation(); toggleDropdown('table-dropdown');">
+                            <i data-lucide="table"></i> Tabela Personalizada...
+                        </button>
+                        <button class="dropdown-item" id="btn-word-symbols" onclick="toggleWordSymbolsModal('mignotes'); closeAllDropdowns();">
+                            <i data-lucide="sigma"></i> Fórmulas & Símbolos (Σ)
+                        </button>
+                        <button class="dropdown-item" id="btn-circuit-preset-labels" onclick="toggleCircuitLabelsModal('mignotes'); closeAllDropdowns();">
+                            <i data-lucide="tag"></i> Legendas Elétricas (I➔)
+                        </button>
+                        <button class="dropdown-item" id="btn-postit-menu" onclick="togglePostItModal(); closeAllDropdowns();">
+                            <i data-lucide="sticky-note"></i> Post-it & Etiquetas
+                        </button>
+                    </div>
                     <div id="table-dropdown" class="dropdown-menu prop-panel" onclick="event.stopPropagation()" style="min-width:230px;">
                         <div class="prop-title">Criar Tabela</div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
@@ -418,56 +424,66 @@
                     </div>
                 </div>
 
-                <!-- Botão de Post-it, Marcadores de Página e Etiquetas Escolares/Emprego -->
-                <button class="tool-btn" id="btn-postit-menu" onclick="togglePostItModal()" title="Inserir Post-it, Marcador de Página ou Etiqueta">
-                    <i data-lucide="sticky-note"></i>
-                </button>
+                
 
                 <div class="divider"></div>
 
-                <!-- Desfazer e Refazer Operações na Folha (Ctrl+Z / Ctrl+Y) -->
+                <!-- Seleção e Histórico -->
+                <button class="tool-btn" id="btn-select" onclick="setTool('select')" title="Mover / Selecionar Elementos e Formas (V)"><i data-lucide="move"></i></button>
                 <button class="tool-btn" onclick="cadernoDesfazer()" title="Desfazer (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
                 <button class="tool-btn" onclick="cadernoRefazer()" title="Refazer (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
 
-                <!-- Cortar, Copiar e Colar na Folha -->
-                <button class="tool-btn" onclick="cadernoCortar()" title="Cortar Elemento Selecionado (Ctrl+X)"><i data-lucide="scissors"></i></button>
-                <button class="tool-btn" onclick="cadernoCopiar()" title="Copiar Elemento Selecionado (Ctrl+C)"><i data-lucide="copy"></i></button>
-                <button class="tool-btn" onclick="cadernoColar()" title="Colar Elemento (Ctrl+V)"><i data-lucide="clipboard"></i></button>
-
-                <div class="divider"></div>
-
-                <!-- Ferramenta de Seleção e Movimento (Mover formas, circuitos e blocos) -->
-                <button class="tool-btn" id="btn-select" onclick="setTool('select')" title="Mover / Selecionar Elementos e Formas (V)"><i data-lucide="move"></i></button>
-
-                <!-- Rotação Instantânea a 90° -->
-                <button class="tool-btn" id="btn-rotate" onclick="rotateCurrentSelection()" title="Rodar Elemento 90° (Tecla R)"><i data-lucide="rotate-cw"></i></button>
-
-                <div class="divider"></div>
-
-                <!-- Paleta de Cores e Espessura Rápidas da Barra -->
-                <div class="color-palette" id="quick-palette">
-                    <div class="color-swatch active" style="background:#000000" onclick="selectSwatch(this, '#000000')"></div>
-                    <div class="color-swatch" style="background:#1d4ed8" onclick="selectSwatch(this, '#1d4ed8')"></div>
-                    <div class="color-swatch" style="background:#dc2626" onclick="selectSwatch(this, '#dc2626')"></div>
-                    <div class="color-swatch" style="background:#15803d" onclick="selectSwatch(this, '#15803d')"></div>
-                    <div class="color-swatch" style="background:#9333ea" onclick="selectSwatch(this, '#9333ea')"></div>
-                    <input type="color" id="quick-color-picker" value="#000000" onchange="setColor(this.value)" style="border:none; background:transparent; width:22px; height:22px; cursor:pointer;" title="Cor Personalizada">
+                <!-- Grupo Dropdown: Mais Ações de Edição -->
+                <div class="tool-group">
+                    <button class="tool-btn" id="btn-more-edit" onclick="event.stopPropagation(); toggleDropdown('edit-actions-dropdown');" title="Rodar, Cortar, Copiar e Colar">
+                        <i data-lucide="more-horizontal"></i>
+                        <span class="tool-arrow">▼</span>
+                    </button>
+                    <div id="edit-actions-dropdown" class="dropdown-menu" style="min-width:190px;">
+                        <button class="dropdown-item" id="btn-rotate" onclick="rotateCurrentSelection(); closeAllDropdowns();">
+                            <i data-lucide="rotate-cw"></i> Rodar 90° (R)
+                        </button>
+                        <button class="dropdown-item" onclick="cadernoCortar(); closeAllDropdowns();">
+                            <i data-lucide="scissors"></i> Cortar (Ctrl+X)
+                        </button>
+                        <button class="dropdown-item" onclick="cadernoCopiar(); closeAllDropdowns();">
+                            <i data-lucide="copy"></i> Copiar (Ctrl+C)
+                        </button>
+                        <button class="dropdown-item" onclick="cadernoColar(); closeAllDropdowns();">
+                            <i data-lucide="clipboard"></i> Colar (Ctrl+V)
+                        </button>
+                    </div>
                 </div>
 
                 <div class="divider"></div>
 
-                <span id="quick-size-label" style="font-size:12px; color:#cbd5e1; min-width:24px;">3px</span>
-                <input type="range" id="quick-size-picker" min="1" max="25" value="3" oninput="setSize(this.value)" style="width:60px; cursor:pointer;" title="Espessura do Traço">
-
-                <div class="divider"></div>
-
-                <!-- Sistema de Sensibilidade à Pressão da Caneta -->
-                <div class="pressure-toolbar-group" title="Ativar/Desativar Sensibilidade à Pressão da Caneta">
-                    <label class="pressure-pill-label">
-                        <input type="checkbox" id="chk-pressure-global" onchange="setPressureSensitivity(this.checked)" checked>
-                        <i data-lucide="activity" style="width:12px; height:12px;"></i>
-                        <span>Pressão</span>
-                    </label>
+                <!-- Grupo Dropdown Compacto: Cor, Espessura e Pressão -->
+                <div class="tool-group">
+                    <button class="tool-btn tool-btn-labeled" id="btn-style-quick" onclick="event.stopPropagation(); toggleDropdown('style-quick-dropdown');" title="Cor, Espessura do Traço e Pressão">
+                        <span id="quick-color-dot" style="width:13px; height:13px; border-radius:50%; background:#000000; border:1.5px solid #cbd5e1; display:inline-block;"></span>
+                        <span id="quick-size-label" style="font-size:11px; font-weight:700; color:#e2e8f0;">3px</span>
+                        <span class="tool-arrow">▼</span>
+                    </button>
+                    <div id="style-quick-dropdown" class="dropdown-menu prop-panel" onclick="event.stopPropagation()" style="min-width:220px; right:0; left:auto;">
+                        <div class="prop-title">Cor Rápida</div>
+                        <div class="color-palette" id="quick-palette" style="margin-bottom:10px;">
+                            <div class="color-swatch active" style="background:#000000" onclick="selectSwatch(this, '#000000')"></div>
+                            <div class="color-swatch" style="background:#1d4ed8" onclick="selectSwatch(this, '#1d4ed8')"></div>
+                            <div class="color-swatch" style="background:#dc2626" onclick="selectSwatch(this, '#dc2626')"></div>
+                            <div class="color-swatch" style="background:#15803d" onclick="selectSwatch(this, '#15803d')"></div>
+                            <div class="color-swatch" style="background:#9333ea" onclick="selectSwatch(this, '#9333ea')"></div>
+                            <input type="color" id="quick-color-picker" value="#000000" onchange="setColor(this.value)" style="border:none; background:transparent; width:22px; height:22px; cursor:pointer;" title="Cor Personalizada">
+                        </div>
+                        <div class="prop-title">Espessura do Traço</div>
+                        <div class="slider-wrap" style="margin-bottom:8px;">
+                            <input type="range" id="quick-size-picker" min="1" max="25" value="3" oninput="setSize(this.value)" style="flex:1; cursor:pointer;">
+                        </div>
+                        <label class="pressure-pill-label" style="justify-content:flex-start; gap:6px; cursor:pointer;">
+                            <input type="checkbox" id="chk-pressure-global" onchange="setPressureSensitivity(this.checked)" checked>
+                            <i data-lucide="activity" style="width:12px; height:12px;"></i>
+                            <span>Sensibilidade à Pressão</span>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -1692,6 +1708,6 @@
     </div>
 
     <!-- Script Principal com Cache Buster -->
-    <script src="app.js?v=6.1"></script>
+    <script src="app.js?v=6.2"></script>
 </body>
 </html>
