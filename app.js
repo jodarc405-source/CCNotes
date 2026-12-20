@@ -7485,6 +7485,10 @@ function ccRenderAll() {
             ccToggleEditLabel();
         });
     });
+
+    if (typeof ccRenderSimOverlay === 'function' && ccLastSimResult && ccSimShowOverlay) {
+        ccRenderSimOverlay(A);
+    }
 }
 
 function ccPos(e) {
@@ -8930,6 +8934,657 @@ function calcInsertToSheet(tab) {
     cadernoSalvarHistorico();
     const offset = (document.querySelectorAll('.text-block').length % 6) * 18;
     criarBlocoTexto(txt, 80 + offset, 120 + offset, 15, 0);
+    setTool('select');
+    salvarNoLocalStorage();
+}
+
+// ========================================================
+// SIMULADOR ELÉTRICO MNA, TABELAS E GRÁFICOS (CCnotes Studio)
+// ========================================================
+let ccLastSimResult = null;
+let ccSimShowOverlay = true;
+let ccLastSimChartMode = 'I';
+
+function ccParseComponentValue(part) {
+    const rawLabel = (part.label || '').trim();
+    // Remove prefixo identificador (ex: "R1 ", "V2 ", "C1 ") para ler apenas o valor
+    const stripped = rawLabel.replace(/^[A-Za-z_]+\d*\s*/, '').trim();
+    const match = stripped.match(/([-+]?\d+(?:[.,]\d+)?)\s*(G|M|k|m|u|µ|n|p)?/i);
+    const multMap = { G: 1e9, M: 1e6, k: 1e3, K: 1e3, m: 1e-3, u: 1e-6, 'µ': 1e-6, n: 1e-9, p: 1e-12 };
+    if (match) {
+        const num = parseFloat(match[1].replace(',', '.'));
+        const mult = match[2] ? (multMap[match[2]] || 1) : 1;
+        if (!isNaN(num)) return num * mult;
+    }
+    const sym = part.symbol;
+    if (sym === 'res_eu' || sym === 'res_us') return 100;
+    if (sym === 'v_dc' || sym === 'v_ac' || sym === 'v_pulse') return 12;
+    if (sym === 'i_dc' || sym === 'i_ac' || sym === 'i_pulse') return 1;
+    if (sym === 'cap') return 100e-6;
+    if (sym === 'ind') return 10e-3;
+    return 100;
+}
+
+function ccPointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function ccSolveCircuitMNA(state = ccState) {
+    if (!state || !state.parts || state.parts.length === 0) {
+        throw new Error('Adiciona componentes ao circuito antes de simular.');
+    }
+
+    // 1. Recolher todos os pontos elétricos (terminais + pontas de fios)
+    const points = [];
+    const partTerminals = new Map();
+    state.parts.forEach(p => {
+        const terms = ccGetPartAbsoluteTerminals(p);
+        partTerminals.set(p.id, terms);
+        terms.forEach(t => points.push({ x: t.x, y: t.y, type: 'term', partId: p.id, termIdx: t.index }));
+    });
+    (state.wires || []).forEach(w => {
+        points.push({ x: w.x1, y: w.y1, type: 'wire', wireId: w.id, end: 1 });
+        points.push({ x: w.x2, y: w.y2, type: 'wire', wireId: w.id, end: 2 });
+    });
+
+    const nPts = points.length;
+    if (nPts === 0) throw new Error('Sem terminais ligados no circuito.');
+
+    const parent = Array.from({ length: nPts }, (_, i) => i);
+    const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+
+    // Ligar pontas de cada fio entre si
+    const wireStartIdx = points.findIndex(p => p.type === 'wire');
+    if (wireStartIdx >= 0) {
+        for (let i = wireStartIdx; i < nPts; i += 2) {
+            if (i + 1 < nPts) union(i, i + 1);
+        }
+    }
+
+    // Unir pontos próximos (<= 8px)
+    for (let i = 0; i < nPts; i++) {
+        for (let j = i + 1; j < nPts; j++) {
+            if (Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y) <= 8) {
+                union(i, j);
+            }
+        }
+    }
+
+    // Unir junções em T (apenas pontas de fios que tocam noutro segmento de fio <= 6px)
+    if (wireStartIdx >= 0) {
+        for (let i = wireStartIdx; i < nPts; i++) {
+            for (let w = wireStartIdx; w + 1 < nPts; w += 2) {
+                if (i === w || i === w + 1) continue;
+                const d = ccPointToSegmentDist(points[i].x, points[i].y, points[w].x, points[w].y, points[w + 1].x, points[w + 1].y);
+                if (d <= 6) union(i, w);
+            }
+        }
+    }
+
+    // Mapear raízes Union-Find para IDs de nós
+    const rootToNode = new Map();
+    const getPointNodeRoot = (ptIdx) => find(ptIdx);
+    const termPointIdx = new Map();
+    points.forEach((pt, idx) => {
+        if (pt.type === 'term') termPointIdx.set(`${pt.partId}_${pt.termIdx}`, idx);
+    });
+
+    // Encontrar nó de referência (GND)
+    let gndRoot = null;
+    for (const p of state.parts) {
+        if (p.symbol === 'gnd') {
+            const idx = termPointIdx.get(`${p.id}_0`);
+            if (idx !== undefined) { gndRoot = getPointNodeRoot(idx); break; }
+        }
+    }
+    if (gndRoot === null) {
+        const firstVSrc = state.parts.find(p => p.symbol === 'v_dc' || p.symbol === 'v_ac' || p.symbol === 'v_pulse');
+        if (firstVSrc) {
+            const idx = termPointIdx.get(`${firstVSrc.id}_1`) ?? termPointIdx.get(`${firstVSrc.id}_0`);
+            if (idx !== undefined) gndRoot = getPointNodeRoot(idx);
+        }
+    }
+    if (gndRoot === null) gndRoot = getPointNodeRoot(0);
+
+    rootToNode.set(gndRoot, 0);
+    let nextNodeId = 1;
+    const nodePositions = { 0: null };
+    points.forEach((pt, idx) => {
+        const r = getPointNodeRoot(idx);
+        if (!rootToNode.has(r)) {
+            rootToNode.set(r, nextNodeId);
+            nodePositions[nextNodeId] = { x: pt.x, y: pt.y };
+            nextNodeId++;
+        } else if (!nodePositions[rootToNode.get(r)]) {
+            nodePositions[rootToNode.get(r)] = { x: pt.x, y: pt.y };
+        }
+    });
+
+    const numNodes = nextNodeId; // inclui nó 0
+    const getTermNode = (partId, termIdx) => {
+        const idx = termPointIdx.get(`${partId}_${termIdx}`);
+        return idx !== undefined ? rootToNode.get(getPointNodeRoot(idx)) : 0;
+    };
+
+    // Identificar elementos de ramo e fontes de tensão (MNA)
+    const vSources = [];
+    const elements = [];
+    let hasAC = false;
+
+    state.parts.forEach(p => {
+        if (p.symbol === 'gnd' || p.symbol === 'subcircuit_port') return;
+        const terms = partTerminals.get(p.id) || [];
+        if (terms.length < 2) return;
+        const nP = getTermNode(p.id, 0);
+        const nM = getTermNode(p.id, 1);
+        const val = ccParseComponentValue(p);
+        const sym = p.symbol;
+
+        if (sym === 'v_dc' || sym === 'v_ac' || sym === 'v_pulse') {
+            if (nP === nM && val !== 0) {
+                throw new Error(`Curto-circuito detetado na fonte ${p.label || sym}! Verifica os fios.`);
+            }
+            if (sym === 'v_ac') hasAC = true;
+            const vIdx = vSources.length;
+            vSources.push({ part: p, nP, nM, val });
+            elements.push({ part: p, kind: 'vsrc', vIdx, nP, nM, val });
+        } else if (sym === 'i_dc' || sym === 'i_ac' || sym === 'i_pulse') {
+            if (sym === 'i_ac') hasAC = true;
+            elements.push({ part: p, kind: 'isrc', nP, nM, val });
+        } else if (sym === 'probe_i' || sym === 'switch' || sym === 'power_probe') {
+            const vIdx = vSources.length;
+            vSources.push({ part: p, nP, nM, val: 0 });
+            elements.push({ part: p, kind: 'vsrc', vIdx, nP, nM, val: 0 });
+        } else if (sym === 'probe_v') {
+            elements.push({ part: p, kind: 'res', nP, nM, val: 1e7 });
+        } else if (sym === 'cap') {
+            elements.push({ part: p, kind: 'cap', nP, nM, val: 1e9, rawVal: val });
+        } else if (sym === 'ind') {
+            elements.push({ part: p, kind: 'ind', nP, nM, val: 1e-4, rawVal: val });
+        } else if (sym === 'diode') {
+            elements.push({ part: p, kind: 'diode', nP, nM, val: 10 });
+        } else {
+            // Resistências (res_eu, res_us, ohmmeter, etc.)
+            elements.push({ part: p, kind: 'res', nP, nM, val: Math.max(1e-6, val) });
+        }
+    });
+
+    const unkNodes = numNodes - 1;
+    const dim = unkNodes + vSources.length;
+    if (dim === 0) throw new Error('Circuito sem nós ou fontes suficientes para simular.');
+
+    const runSolvePass = (diodeForwardMap) => {
+        const A = Array.from({ length: dim }, () => Array(dim).fill(0));
+        const z = Array(dim).fill(0);
+
+        // Pequena condutância Gmin para evitar matriz singular em ramos abertos
+        for (let i = 0; i < unkNodes; i++) A[i][i] += 1e-10;
+
+        elements.forEach(el => {
+            const { nP, nM, kind } = el;
+            if (kind === 'res' || kind === 'cap' || kind === 'ind' || kind === 'diode') {
+                let rEff = el.val;
+                if (kind === 'diode') {
+                    const isOn = diodeForwardMap.get(el.part.id) !== false;
+                    rEff = isOn ? 10 : 1e7;
+                    if (isOn) {
+                        const iDrop = 0.7 / rEff;
+                        if (nP > 0) z[nP - 1] -= iDrop;
+                        if (nM > 0) z[nM - 1] += iDrop;
+                    }
+                }
+                const g = 1 / Math.max(1e-9, rEff);
+                if (nP > 0) A[nP - 1][nP - 1] += g;
+                if (nM > 0) A[nM - 1][nM - 1] += g;
+                if (nP > 0 && nM > 0) {
+                    A[nP - 1][nM - 1] -= g;
+                    A[nM - 1][nP - 1] -= g;
+                }
+            } else if (kind === 'isrc') {
+                if (nP > 0) z[nP - 1] += el.val;
+                if (nM > 0) z[nM - 1] -= el.val;
+            } else if (kind === 'vsrc') {
+                const row = unkNodes + el.vIdx;
+                if (nP > 0) { A[nP - 1][row] += 1; A[row][nP - 1] += 1; }
+                if (nM > 0) { A[nM - 1][row] -= 1; A[row][nM - 1] -= 1; }
+                z[row] = el.val;
+            }
+        });
+
+        return solveLinearSystem(A, z);
+    };
+
+    const diodeMap = new Map();
+    let sol = runSolvePass(diodeMap);
+    // 2.ª iteração para díodos (verifica polarização direta/inversa)
+    const hasDiodes = elements.some(e => e.kind === 'diode');
+    if (hasDiodes) {
+        elements.filter(e => e.kind === 'diode').forEach(e => {
+            const vP = e.nP > 0 ? sol[e.nP - 1] : 0;
+            const vM = e.nM > 0 ? sol[e.nM - 1] : 0;
+            diodeMap.set(e.part.id, (vP - vM) >= 0.5);
+        });
+        sol = runSolvePass(diodeMap);
+    }
+
+    const nodeVoltages = { 0: 0 };
+    for (let i = 1; i < numNodes; i++) nodeVoltages[i] = sol[i - 1];
+
+    const nodes = [];
+    for (let i = 0; i < numNodes; i++) {
+        nodes.push({
+            id: i,
+            name: i === 0 ? 'Nó 0 (GND)' : `Nó ${i}`,
+            voltage: nodeVoltages[i],
+            pos: nodePositions[i]
+        });
+    }
+
+    let totalSupplied = 0;
+    let totalConsumed = 0;
+    const components = [];
+
+    elements.forEach(el => {
+        const vP = nodeVoltages[el.nP] || 0;
+        const vM = nodeVoltages[el.nM] || 0;
+        const dV = vP - vM;
+        let current = 0;
+        let role = 'Consome';
+
+        if (el.kind === 'vsrc') {
+            current = -sol[unkNodes + el.vIdx]; // corrente a sair do terminal +
+            if (el.part.symbol === 'probe_i' || el.part.symbol === 'switch' || el.part.symbol === 'power_probe') {
+                current = sol[unkNodes + el.vIdx];
+                role = 'Medição / Ligação';
+            } else {
+                role = 'Fornece';
+            }
+        } else if (el.kind === 'isrc') {
+            current = el.val;
+            role = 'Fornece';
+        } else if (el.kind === 'diode') {
+            const isOn = diodeMap.get(el.part.id) !== false;
+            current = isOn ? Math.max(0, (dV - 0.7) / 10) : dV / 1e7;
+            role = isOn ? 'Conduz' : 'Bloqueado';
+        } else {
+            current = dV / Math.max(1e-9, el.val);
+        }
+
+        const power = (el.kind === 'vsrc' && role === 'Fornece') ? -(el.val * current) : Math.abs(dV * current);
+        if (role === 'Fornece') totalSupplied += Math.abs(el.val * current);
+        else totalConsumed += Math.abs(dV * current);
+
+        const sym = el.part.symbol;
+        let valText = `${fmtNum(el.val)}`;
+        if (sym === 'res_eu' || sym === 'res_us') valText = fmtEng(el.val, 'Ω');
+        else if (sym.startsWith('v_')) valText = fmtEng(el.val, 'V');
+        else if (sym.startsWith('i_')) valText = fmtEng(el.val, 'A');
+        else if (sym === 'cap') valText = fmtEng(el.rawVal, 'F');
+        else if (sym === 'ind') valText = fmtEng(el.rawVal, 'H');
+
+        components.push({
+            id: el.part.id,
+            label: el.part.label || el.part.symbol,
+            symbol: sym,
+            valueText: valText,
+            nodePlus: el.nP,
+            nodeMinus: el.nM,
+            vPlus: vP,
+            vMinus: vM,
+            dV: dV,
+            current: current,
+            power: Math.abs(dV * current),
+            role: role,
+            part: el.part
+        });
+    });
+
+    return {
+        nodes,
+        components,
+        totalSuppliedPower: totalSupplied,
+        totalConsumedPower: totalConsumed,
+        hasAC
+    };
+}
+
+function ccRenderSimOverlay(layerA) {
+    if (!ccLastSimResult || !layerA) return;
+    // Mostrar potenciais dos nós
+    ccLastSimResult.nodes.forEach(n => {
+        if (!n.pos) return;
+        const g = ccSvgEl('g', { 'pointer-events': 'none' }, layerA);
+        const txt = n.id === 0 ? 'GND 0V' : `N${n.id}: ${fmtNum(n.voltage)}V`;
+        const w = Math.max(46, txt.length * 6.5 + 8);
+        ccSvgEl('rect', {
+            x: n.pos.x - w / 2, y: n.pos.y - 24, width: w, height: 15,
+            rx: 4, fill: '#0f172a', stroke: '#38bdf8', 'stroke-width': 1, opacity: 0.9
+        }, g);
+        const t = ccSvgEl('text', {
+            x: n.pos.x, y: n.pos.y - 13, 'text-anchor': 'middle',
+            'font-family': 'Consolas, monospace', 'font-size': 9.5, 'font-weight': 'bold', fill: '#38bdf8'
+        }, g);
+        t.textContent = txt;
+    });
+
+    // Mostrar I, dU e P debaixo de cada componente
+    ccLastSimResult.components.forEach(c => {
+        const p = c.part;
+        const g = ccSvgEl('g', { 'pointer-events': 'none' }, layerA);
+        const txt = `I=${fmtEng(c.current, 'A')} | ΔU=${fmtEng(c.dV, 'V')} | P=${fmtEng(c.power, 'W')}`;
+        const w = Math.max(120, txt.length * 5.6 + 10);
+        const ty = p.y + (p.size || 50) / 2 + 24;
+        ccSvgEl('rect', {
+            x: p.x - w / 2, y: ty - 11, width: w, height: 14,
+            rx: 4, fill: '#052e16', stroke: '#22c55e', 'stroke-width': 0.9, opacity: 0.92
+        }, g);
+        const t = ccSvgEl('text', {
+            x: p.x, y: ty - 1, 'text-anchor': 'middle',
+            'font-family': 'Consolas, monospace', 'font-size': 9, 'font-weight': 'bold', fill: '#4ade80'
+        }, g);
+        t.textContent = txt;
+    });
+}
+
+function ccRunSimulation(openModal = false) {
+    try {
+        ccLastSimResult = ccSolveCircuitMNA(ccState);
+        ccRenderAll();
+        ccPopulateSimModal(ccLastSimResult);
+        if (openModal) ccOpenSimModal();
+    } catch (err) {
+        alert('Simulação do Circuito: ' + err.message);
+    }
+}
+
+function ccOpenSimModal() {
+    if (!ccLastSimResult) {
+        try {
+            ccLastSimResult = ccSolveCircuitMNA(ccState);
+            ccRenderAll();
+        } catch (err) {
+            alert('Desenha e liga o circuito antes de abrir a análise: ' + err.message);
+            return;
+        }
+    }
+    ccPopulateSimModal(ccLastSimResult);
+    const m = document.getElementById('ccSimModal');
+    if (m) m.style.display = 'flex';
+    if (window.lucide) lucide.createIcons();
+    ccDrawSimBarChart(ccLastSimChartMode);
+}
+
+function ccCloseSimModal() {
+    const m = document.getElementById('ccSimModal');
+    if (m) m.style.display = 'none';
+}
+
+function ccToggleSimOverlay(show) {
+    ccSimShowOverlay = !!show;
+    ccRenderAll();
+}
+
+function ccSwitchSimTab(tab, btn) {
+    document.querySelectorAll('#ccSimModal .calc-tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.getElementById('sim-tab-tables').style.display = tab === 'tables' ? 'block' : 'none';
+    document.getElementById('sim-tab-charts').style.display = tab === 'charts' ? 'block' : 'none';
+    if (tab === 'charts') ccDrawSimBarChart(ccLastSimChartMode);
+}
+
+function ccPopulateSimModal(res) {
+    const kpiBox = document.getElementById('cc-sim-kpis');
+    const maxI = res.components.reduce((m, c) => Math.max(m, Math.abs(c.current)), 0);
+    const maxU = res.components.reduce((m, c) => Math.max(m, Math.abs(c.dV)), 0);
+    if (kpiBox) {
+        kpiBox.innerHTML = `
+            <div class="sim-kpi-card"><div class="sim-kpi-label">Potência Fornecida</div><div class="sim-kpi-value" style="color:#4ade80;">${fmtEng(res.totalSuppliedPower, 'W')}</div></div>
+            <div class="sim-kpi-card"><div class="sim-kpi-label">Potência Consumida</div><div class="sim-kpi-value" style="color:#f59e0b;">${fmtEng(res.totalConsumedPower, 'W')}</div></div>
+            <div class="sim-kpi-card"><div class="sim-kpi-label">Intensidade Máx.</div><div class="sim-kpi-value">${fmtEng(maxI, 'A')}</div></div>
+            <div class="sim-kpi-card"><div class="sim-kpi-label">Tensão Máx. (ΔU)</div><div class="sim-kpi-value">${fmtEng(maxU, 'V')}</div></div>
+        `;
+    }
+
+    const selA = document.getElementById('sim-node-a');
+    const selB = document.getElementById('sim-node-b');
+    if (selA && selB) {
+        const opts = res.nodes.map(n => `<option value="${n.id}">${n.name} (${fmtNum(n.voltage)} V)</option>`).join('');
+        selA.innerHTML = opts;
+        selB.innerHTML = opts;
+        if (res.nodes.length > 1) selA.value = '1';
+        selB.value = '0';
+        ccUpdateDdpDisplay();
+    }
+
+    const tbody = document.querySelector('#cc-sim-comp-table tbody');
+    if (tbody) {
+        tbody.innerHTML = res.components.map(c => `
+            <tr>
+                <td><strong>${c.label}</strong></td>
+                <td>${c.valueText}</td>
+                <td>N${c.nodePlus} → N${c.nodeMinus}</td>
+                <td class="num">${fmtEng(c.dV, 'V')}</td>
+                <td class="num">${fmtEng(c.current, 'A')}</td>
+                <td class="num">${fmtEng(c.power, 'W')}</td>
+                <td>${c.role}</td>
+            </tr>
+        `).join('');
+    }
+
+    const nodesList = document.getElementById('cc-sim-nodes-list');
+    if (nodesList) {
+        nodesList.innerHTML = res.nodes.map(n =>
+            `<div class="sim-node-pill"><strong>${n.name}:</strong> ${fmtNum(n.voltage)} V</div>`
+        ).join('');
+    }
+}
+
+function ccUpdateDdpDisplay() {
+    if (!ccLastSimResult) return;
+    const idA = parseInt(document.getElementById('sim-node-a')?.value || '0', 10);
+    const idB = parseInt(document.getElementById('sim-node-b')?.value || '0', 10);
+    const nA = ccLastSimResult.nodes.find(n => n.id === idA);
+    const nB = ccLastSimResult.nodes.find(n => n.id === idB);
+    const ddp = (nA ? nA.voltage : 0) - (nB ? nB.voltage : 0);
+    const out = document.getElementById('sim-ddp-result');
+    if (out) out.innerText = `U(N${idA} − N${idB}) = ${fmtEng(ddp, 'V')}`;
+}
+
+function ccDrawSimBarChart(metric = 'I') {
+    ccLastSimChartMode = metric;
+    const canvas = document.getElementById('ccSimChartCanvas');
+    if (!canvas || !ccLastSimResult) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const comps = ccLastSimResult.components;
+    if (!comps.length) return;
+
+    const getVal = (c) => metric === 'I' ? Math.abs(c.current) : (metric === 'U' ? Math.abs(c.dV) : Math.abs(c.power));
+    const unit = metric === 'I' ? 'A' : (metric === 'U' ? 'V' : 'W');
+    const title = metric === 'I' ? 'Intensidades de Corrente por Componente (A)' : (metric === 'U' ? 'Diferença de Potencial ΔU por Componente (V)' : 'Potência Dissipada / Fornecida (W)');
+    const color = metric === 'I' ? '#2563eb' : (metric === 'U' ? '#7c3aed' : '#ea580c');
+
+    const vals = comps.map(getVal);
+    const maxV = Math.max(1e-9, ...vals);
+    const padL = 62, padR = 24, padT = 42, padB = 54;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+
+    // Título
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 14px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, W / 2, 22);
+
+    // Grelha horizontal
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.font = '10px Consolas, monospace';
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'right';
+    for (let s = 0; s <= 4; s++) {
+        const y = padT + chartH - (s / 4) * chartH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(fmtEng((maxV * s) / 4, unit), padL - 6, y + 3);
+    }
+
+    // Barras
+    const step = chartW / comps.length;
+    const barW = Math.min(54, step * 0.62);
+    comps.forEach((c, i) => {
+        const v = vals[i];
+        const bh = (v / maxV) * chartH;
+        const bx = padL + i * step + (step - barW) / 2;
+        const by = padT + chartH - bh;
+        ctx.fillStyle = c.role === 'Fornece' ? '#16a34a' : color;
+        ctx.fillRect(bx, by, barW, bh);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(fmtEng(v, unit), bx + barW / 2, by - 5);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 10.5px Segoe UI, sans-serif';
+        const lbl = (c.label || '').split(' ')[0];
+        ctx.fillText(lbl, bx + barW / 2, padT + chartH + 16);
+    });
+}
+
+function ccDrawSimWaveChart() {
+    const canvas = document.getElementById('ccSimChartCanvas');
+    if (!canvas || !ccLastSimResult) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const padL = 62, padR = 24, padT = 42, padB = 42;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+
+    const primarySrc = ccLastSimResult.components.find(c => c.role === 'Fornece') || ccLastSimResult.components[0];
+    const uPeak = Math.max(1, Math.abs(primarySrc ? primarySrc.dV : 12));
+    const iPeak = Math.max(1e-6, ccLastSimResult.components.reduce((m, c) => Math.max(m, Math.abs(c.current)), 0));
+
+    if (ccLastSimResult.hasAC) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 14px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Formas de Onda AC (50 Hz — u(t) Azul vs i(t) Laranja)', W / 2, 22);
+
+        const midY = padT + chartH / 2;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.moveTo(padL, midY); ctx.lineTo(W - padR, midY); ctx.stroke();
+
+        const drawWave = (color, ampPx, phase) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let x = 0; x <= chartW; x += 2) {
+                const t = (x / chartW) * 0.04; // 40ms (2 ciclos a 50Hz)
+                const y = midY - Math.sin(2 * Math.PI * 50 * t + phase) * ampPx;
+                if (x === 0) ctx.moveTo(padL + x, y);
+                else ctx.lineTo(padL + x, y);
+            }
+            ctx.stroke();
+        };
+        drawWave('#2563eb', chartH * 0.42, 0);
+        drawWave('#ea580c', chartH * 0.30, 0);
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`U_pico = ${fmtEng(uPeak, 'V')} | I_pico = ${fmtEng(iPeak, 'A')} | T = 20 ms`, padL, H - 12);
+    } else {
+        // Curva DC Sweep: Potência Total P(U) e Corrente I(U) ao variar a tensão da fonte de 0 a 2*U
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 14px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Curva Característica DC (0 a ${fmtEng(uPeak * 2, 'V')}): Potência P(U) e Corrente I(U)`, W / 2, 22);
+
+        const pNom = Math.max(1e-6, ccLastSimResult.totalConsumedPower);
+        const pMaxSweep = pNom * 4;
+
+        ctx.strokeStyle = '#e2e8f0';
+        for (let s = 0; s <= 4; s++) {
+            const y = padT + chartH - (s / 4) * chartH;
+            ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        }
+
+        // Parábola P(U) = P_nom * (U/U_nom)^2
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let k = 0; k <= 60; k++) {
+            const ratio = (k / 60) * 2;
+            const x = padL + (k / 60) * chartW;
+            const y = padT + chartH - ((pNom * ratio * ratio) / pMaxSweep) * chartH;
+            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Reta I(U) linear
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT + chartH);
+        ctx.lineTo(W - padR, padT);
+        ctx.stroke();
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Ponto Nominal (1x): U=${fmtEng(uPeak, 'V')}, I=${fmtEng(iPeak, 'A')}, P=${fmtEng(pNom, 'W')}`, padL, H - 12);
+    }
+}
+
+function ccInsertSimTableToNote() {
+    if (!ccLastSimResult) return;
+    cadernoSalvarHistorico();
+    let html = '<table><tr><th style="background:#0f172a;">Componente</th><th style="background:#0f172a;">Valor</th><th style="background:#0f172a;">ΔU</th><th style="background:#0f172a;">I</th><th style="background:#0f172a;">P</th></tr>';
+    ccLastSimResult.components.forEach(c => {
+        html += `<tr><td contenteditable="true">${c.label}</td><td contenteditable="true">${c.valueText}</td><td contenteditable="true">${fmtEng(c.dV, 'V')}</td><td contenteditable="true">${fmtEng(c.current, 'A')}</td><td contenteditable="true">${fmtEng(c.power, 'W')}</td></tr>`;
+    });
+    html += `<tr><td colspan="4" contenteditable="true"><strong>Potência Total Consumida</strong></td><td contenteditable="true"><strong>${fmtEng(ccLastSimResult.totalConsumedPower, 'W')}</strong></td></tr></table>`;
+
+    restaurarTabelaBlock({
+        left: 50,
+        top: 120,
+        width: 560,
+        accent: '#0f172a',
+        tableHtml: html
+    });
+    ccCloseSimModal();
+    fecharCCnotesModal();
+    setTool('select');
+    salvarNoLocalStorage();
+}
+
+function ccInsertSimChartToNote() {
+    const canvas = document.getElementById('ccSimChartCanvas');
+    if (!canvas) return;
+    ccDrawSimBarChart(ccLastSimChartMode);
+    const dataUrl = canvas.toDataURL('image/png');
+    cadernoSalvarHistorico();
+    const imgHtml = `<div class="template-header"><span>📈 Gráfico do Circuito</span><div class="template-actions"><button class="template-btn-del" onclick="this.closest('.placed-template-block').remove(); cadernoSalvarHistorico(); salvarNoLocalStorage();">✕</button></div></div><img src="${dataUrl}" style="width:100%; height:auto; display:block; border-radius:4px;">`;
+    restaurarTemplateBlock({
+        templateType: 'geral',
+        left: 60,
+        top: 140,
+        html: imgHtml
+    });
+    ccCloseSimModal();
+    fecharCCnotesModal();
     setTool('select');
     salvarNoLocalStorage();
 }

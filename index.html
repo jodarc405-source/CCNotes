@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=6.0">
+    <link rel="stylesheet" href="style.css?v=6.1">
 </head>
 <body>
     <header>
@@ -605,6 +605,12 @@
                 <i data-lucide="cpu" style="width:20px; color:#38bdf8;"></i> CCnotes Studio
             </div>
             <div class="ccnotes-header-actions">
+                <button class="btn-sim-circuit" id="cc-btn-simulate" onclick="ccRunSimulation(true)" title="Simular circuito (Calcular tensões, correntes, d.d.p. e potências)">
+                    <i data-lucide="play"></i> Testar Circuito
+                </button>
+                <button class="btn-sim-results" id="cc-btn-sim-results" onclick="ccOpenSimModal()" title="Ver tabelas, diferenças de potencial e gráficos do circuito">
+                    <i data-lucide="bar-chart-3"></i> Tabelas & Gráficos
+                </button>
                 <button class="btn-insert-note" onclick="inserirCircuitoNaNota()" title="Inserir ou atualizar este circuito na folha de notas A4 (sem bordas nem caixas)">
                     <i data-lucide="check-circle-2"></i> Inserir na Folha de Notas
                 </button>
@@ -1356,6 +1362,81 @@
         </div>
     </div>
 
+    <!-- MODAL: Simulador de Circuitos (Tabelas, d.d.p., Potências e Gráficos) -->
+    <div id="ccSimModal" class="modal-backdrop" style="display:none; z-index:90;" onclick="if(event.target===this) ccCloseSimModal()">
+        <div class="stylish-modal-card" style="max-width:780px; width:95vw; max-height:90vh; display:flex; flex-direction:column;">
+            <div class="stylish-modal-header">
+                <span class="stylish-modal-title" style="display:flex; align-items:center; gap:8px;">
+                    <i data-lucide="activity" style="width:18px; color:#22c55e;"></i>
+                    Análise & Simulação do Circuito
+                </span>
+                <button class="btn-close-modal" onclick="ccCloseSimModal()">✕</button>
+            </div>
+            <div class="stylish-modal-body" style="padding:14px 18px; overflow-y:auto; flex:1;">
+                <div class="sim-kpi-grid" id="cc-sim-kpis"></div>
+
+                <div class="sim-ddp-bar">
+                    <span style="font-size:12px; font-weight:600; color:#cbd5e1;">Diferença de Potencial (d.d.p.):</span>
+                    <select id="sim-node-a" onchange="ccUpdateDdpDisplay()" class="sim-select"></select>
+                    <span style="color:#94a3b8;">−</span>
+                    <select id="sim-node-b" onchange="ccUpdateDdpDisplay()" class="sim-select"></select>
+                    <span id="sim-ddp-result" class="sim-ddp-val">U_AB = 0 V</span>
+                </div>
+
+                <div class="calc-tabs" style="margin:10px 0; border-radius:8px; overflow:hidden; grid-template-columns:1fr 1fr;">
+                    <button class="calc-tab-btn active" onclick="ccSwitchSimTab('tables', this)">📋 Tabelas de Valores</button>
+                    <button class="calc-tab-btn" onclick="ccSwitchSimTab('charts', this)">📈 Gráficos do Circuito</button>
+                </div>
+
+                <div id="sim-tab-tables" class="sim-tab-panel active">
+                    <div class="prop-title" style="margin-top:4px;">Componentes: Tensões (ΔU), Intensidades (I) e Potências (P)</div>
+                    <div style="overflow-x:auto;">
+                        <table class="sim-data-table" id="cc-sim-comp-table">
+                            <thead>
+                                <tr>
+                                    <th>Componente</th>
+                                    <th>Valor</th>
+                                    <th>Nós</th>
+                                    <th>ΔU (V)</th>
+                                    <th>Intensidade I</th>
+                                    <th>Potência P</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+
+                    <div class="prop-title" style="margin-top:14px;">Potenciais dos Nós Elétricos</div>
+                    <div id="cc-sim-nodes-list" class="sim-nodes-grid"></div>
+                </div>
+
+                <div id="sim-tab-charts" class="sim-tab-panel" style="display:none;">
+                    <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; align-items:center;">
+                        <button class="calc-btn-primary" onclick="ccDrawSimBarChart('I')">Gráfico Intensidades (I)</button>
+                        <button class="calc-btn-primary" onclick="ccDrawSimBarChart('U')">Gráfico Tensões (ΔU)</button>
+                        <button class="calc-btn-primary" onclick="ccDrawSimBarChart('P')">Gráfico Potências (P)</button>
+                        <button class="calc-btn-sec" onclick="ccDrawSimWaveChart()">Curva Sweep / Onda AC</button>
+                    </div>
+                    <div style="background:#ffffff; border-radius:8px; padding:10px; border:1px solid #334155;">
+                        <canvas id="ccSimChartCanvas" width="700" height="300" style="width:100%; height:auto; display:block; position:static;"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="stylish-modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <label style="font-size:12px; color:#cbd5e1; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" id="cc-sim-overlay-chk" checked onchange="ccToggleSimOverlay(this.checked)">
+                    <span>Mostrar valores no esquema</span>
+                </label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="calc-pill-btn calc-pill-insert" onclick="ccInsertSimTableToNote()">📝 Inserir Tabela na Folha</button>
+                    <button class="calc-pill-btn calc-pill-insert" style="background:#0284c7; border-color:#38bdf8;" onclick="ccInsertSimChartToNote()">📈 Inserir Gráfico na Folha</button>
+                    <button class="btn-modal-cancel" onclick="ccCloseSimModal()">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL FLUTUANTE ARRASTÁVEL: Calculadora Científica & Engenharia Eletrónica -->
     <div id="calculatorModal" class="calc-floating-modal" style="display:none;">
         <div class="calc-header" id="calcDragHandle">
@@ -1611,6 +1692,6 @@
     </div>
 
     <!-- Script Principal com Cache Buster -->
-    <script src="app.js?v=6.0"></script>
+    <script src="app.js?v=6.1"></script>
 </body>
 </html>
