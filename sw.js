@@ -1,9 +1,9 @@
-const CACHE_NAME = 'ccnotes-chromebook-v6.2';
+const CACHE_NAME = 'ccnotes-chromebook-v6.3';
 const ASSETS = [
   './',
   'index.html',
-  'style.css?v=6.2',
-  'app.js?v=6.2',
+  'style.css?v=6.3',
+  'app.js?v=6.3',
   'manifest.json',
   'icon.svg',
   'icon-192.png',
@@ -27,11 +27,11 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Estratégia Network-First: Procura primeiro pela versão mais recente na rede e atualiza a cache. Se offline, usa a cache local.
+// Estratégia Network-First sem cache HTTP intermédia: garante sempre a versão mais recente do GitHub Pages.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-store' })
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseToCache = networkResponse.clone();

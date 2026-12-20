@@ -3638,6 +3638,23 @@ body.sidebar-is-collapsed .toolbar,
 .btn-sim-results {
     background: linear-gradient(135deg, #0284c7, #3b82f6);
 }
+.btn-sim-clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid #ef4444;
+    cursor: pointer;
+    color: #fecaca;
+    background: #7f1d1d;
+    transition: filter 0.15s;
+}
+.btn-sim-clear:hover {
+    filter: brightness(1.15);
+}
 .btn-sim-circuit:hover, .btn-sim-results:hover {
     filter: brightness(1.1);
 }

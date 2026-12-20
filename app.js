@@ -7846,6 +7846,9 @@ function ccClearCircuit() {
         ccSelectedPart = null;
         ccSelectedWire = null;
         ccWireStart = null;
+        ccLastSimResult = null;
+        const clrBtn = document.getElementById('cc-btn-sim-clear');
+        if (clrBtn) clrBtn.style.display = 'none';
         resetComponentCounters(); // Reinicia legendas (R1, V1, etc.)
         ccUpdateLabelButton();
         ccRenderAll();
@@ -9296,6 +9299,11 @@ function ccRenderSimOverlay(layerA) {
 function ccRunSimulation(openModal = false) {
     try {
         ccLastSimResult = ccSolveCircuitMNA(ccState);
+        ccSimShowOverlay = true;
+        const chk = document.getElementById('cc-sim-overlay-chk');
+        if (chk) chk.checked = true;
+        const clrBtn = document.getElementById('cc-btn-sim-clear');
+        if (clrBtn) clrBtn.style.display = 'inline-flex';
         ccRenderAll();
         ccPopulateSimModal(ccLastSimResult);
         if (openModal) ccOpenSimModal();
@@ -9304,10 +9312,20 @@ function ccRunSimulation(openModal = false) {
     }
 }
 
+function ccClearSimulation() {
+    ccLastSimResult = null;
+    ccSimShowOverlay = true;
+    const clrBtn = document.getElementById('cc-btn-sim-clear');
+    if (clrBtn) clrBtn.style.display = 'none';
+    ccRenderAll();
+}
+
 function ccOpenSimModal() {
     if (!ccLastSimResult) {
         try {
             ccLastSimResult = ccSolveCircuitMNA(ccState);
+            const clrBtn = document.getElementById('cc-btn-sim-clear');
+            if (clrBtn) clrBtn.style.display = 'inline-flex';
             ccRenderAll();
         } catch (err) {
             alert('Desenha e liga o circuito antes de abrir a análise: ' + err.message);

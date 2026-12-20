@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=6.2">
+    <link rel="stylesheet" href="style.css?v=6.3">
 </head>
 <body>
     <header>
@@ -626,6 +626,9 @@
                 </button>
                 <button class="btn-sim-results" id="cc-btn-sim-results" onclick="ccOpenSimModal()" title="Ver tabelas, diferenças de potencial e gráficos do circuito">
                     <i data-lucide="bar-chart-3"></i> Tabelas & Gráficos
+                </button>
+                <button class="btn-sim-clear" id="cc-btn-sim-clear" onclick="ccClearSimulation()" style="display:none;" title="Limpar valores do teste no circuito">
+                    <i data-lucide="eraser"></i> Limpar Teste
                 </button>
                 <button class="btn-insert-note" onclick="inserirCircuitoNaNota()" title="Inserir ou atualizar este circuito na folha de notas A4 (sem bordas nem caixas)">
                     <i data-lucide="check-circle-2"></i> Inserir na Folha de Notas
@@ -1708,6 +1711,6 @@
     </div>
 
     <!-- Script Principal com Cache Buster -->
-    <script src="app.js?v=6.2"></script>
+    <script src="app.js?v=6.3"></script>
 </body>
 </html>
