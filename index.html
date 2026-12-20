@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=6.3">
+    <link rel="stylesheet" href="style.css?v=6.4">
 </head>
 <body>
     <header>
@@ -434,15 +434,15 @@
                 <button class="tool-btn" onclick="cadernoRefazer()" title="Refazer (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
 
                 <!-- Grupo Dropdown: Mais Ações de Edição -->
+                <button class="tool-btn" id="btn-rotate" onclick="rotateCurrentSelection()" title="Rodar Elemento 90° (Tecla R)">
+                    <i data-lucide="rotate-cw"></i>
+                </button>
                 <div class="tool-group">
-                    <button class="tool-btn" id="btn-more-edit" onclick="event.stopPropagation(); toggleDropdown('edit-actions-dropdown');" title="Rodar, Cortar, Copiar e Colar">
+                    <button class="tool-btn" id="btn-more-edit" onclick="event.stopPropagation(); toggleDropdown('edit-actions-dropdown');" title="Cortar, Copiar e Colar">
                         <i data-lucide="more-horizontal"></i>
                         <span class="tool-arrow">▼</span>
                     </button>
                     <div id="edit-actions-dropdown" class="dropdown-menu" style="min-width:190px;">
-                        <button class="dropdown-item" id="btn-rotate" onclick="rotateCurrentSelection(); closeAllDropdowns();">
-                            <i data-lucide="rotate-cw"></i> Rodar 90° (R)
-                        </button>
                         <button class="dropdown-item" onclick="cadernoCortar(); closeAllDropdowns();">
                             <i data-lucide="scissors"></i> Cortar (Ctrl+X)
                         </button>
@@ -1711,6 +1711,6 @@
     </div>
 
     <!-- Script Principal com Cache Buster -->
-    <script src="app.js?v=6.3"></script>
+    <script src="app.js?v=6.4"></script>
 </body>
 </html>
